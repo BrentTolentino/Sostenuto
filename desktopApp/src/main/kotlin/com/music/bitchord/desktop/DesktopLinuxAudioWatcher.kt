@@ -32,6 +32,7 @@ import java.io.File
 internal object DesktopLinuxAudioWatcher {
 
     private const val CARDS = "/proc/asound/cards"
+    private const val PCMS = "/proc/asound/pcm"
     private const val POLL_MS = 3_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -44,10 +45,10 @@ internal object DesktopLinuxAudioWatcher {
         if (started || !DesktopPlatform.isLinux) return
         started = true
         scope.launch {
-            var last = readCards()
+            var last = readSnapshot()
             while (true) {
                 delay(POLL_MS)
-                val now = readCards()
+                val now = readSnapshot()
                 if (now != last) {
                     last = now
                     DesktopAudioDevices.systemChanged()
@@ -57,8 +58,14 @@ internal object DesktopLinuxAudioWatcher {
         }
     }
 
-    /** The cards file's text, normalised so formatting churn does not count as a change. */
-    private fun readCards(): String = runCatching {
-        File(CARDS).readText().trim().replace(Regex("\\s+"), " ")
-    }.getOrDefault("")
+    /** Cards and playback PCM rows, normalised so formatting churn does not look like a change. */
+    private fun readSnapshot(): String = snapshot(readFile(CARDS), readFile(PCMS))
+
+    private fun readFile(path: String): String = runCatching { File(path).readText() }.getOrDefault("")
+
+    internal fun snapshot(cards: String, pcms: String): String =
+        "cards=${normalize(cards)} | pcm=${normalize(pcms)}"
+
+    private fun normalize(text: String): String =
+        text.trim().replace(Regex("\\s+"), " ")
 }

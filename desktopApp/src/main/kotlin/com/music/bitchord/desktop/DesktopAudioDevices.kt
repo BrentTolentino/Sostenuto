@@ -53,6 +53,10 @@ internal object DesktopAudioDevices {
                 return endpoints
             }
         }
+        if (DesktopPlatform.isLinux) {
+            val direct = runCatching { DesktopLinuxAudio.directDevices() }.getOrDefault(emptyList())
+            if (direct.isNotEmpty()) return direct
+        }
         return runCatching {
             AudioSystem.getMixerInfo()
                 .filter { info ->
@@ -79,7 +83,7 @@ internal object DesktopAudioDevices {
      * headphones get unplugged, and that should not stop playback.
      */
     fun mixerFor(id: String): Mixer? {
-        if (id == SYSTEM_DEFAULT) return null
+        if (id == SYSTEM_DEFAULT || DesktopLinuxAudio.isDirectDeviceId(id)) return null
         return runCatching {
             AudioSystem.getMixerInfo()
                 .firstOrNull { it.name == id }
