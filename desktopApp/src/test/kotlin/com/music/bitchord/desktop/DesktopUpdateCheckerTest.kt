@@ -21,28 +21,57 @@ class DesktopUpdateCheckerTest {
     fun offersTheNewestBetaWithAnInstaller() {
         val info = DesktopUpdateChecker.newestInstallable(
             releases(
-                release("v1.21.35", "ReChord-1.21.35.exe"),
-                release("v1.21.36", null),
-                release("v1.21.37", "ReChord-1.21.37.exe", draft = true),
+                release("v0.1.2", "Sostenuto-0.1.2-linux-x86_64.AppImage"),
+                release("v0.1.3", null),
+                release("v0.1.4", "Sostenuto-0.1.4-linux-x86_64.AppImage", draft = true),
             ),
-            current = "1.21.34",
+            current = "0.1.0",
         )!!
-        assertEquals("1.21.35", info.version)
-        assertEquals("https://dl/ReChord-1.21.35.exe", info.downloadUrl)
+        assertEquals("0.1.2", info.version)
+        assertEquals("https://dl/Sostenuto-0.1.2-linux-x86_64.AppImage", info.downloadUrl)
     }
 
     @Test
     fun saysNothingWhenAlreadyUpToDate() {
-        assertNull(DesktopUpdateChecker.newestInstallable(releases(release("v1.21.34", "ReChord-1.21.34.exe")), "1.21.34"))
-        assertNull(DesktopUpdateChecker.newestInstallable(releases(), "1.21.34"))
+        assertNull(
+            DesktopUpdateChecker.newestInstallable(
+                releases(release("v0.1.0", "Sostenuto-0.1.0-linux-x86_64.AppImage")),
+                "0.1.0",
+            ),
+        )
+        assertNull(DesktopUpdateChecker.newestInstallable(releases(), "0.1.0"))
     }
 
     @Test
     fun updatesNowOnlyFromGitHubReleaseInstallers() {
-        assertTrue(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/Brio/releases/download/v1.21.39/ReChord-1.21.39.exe"))
-        assertFalse(DesktopUpdateChecker.isTrustedInstaller("http://github.com/Dodzminic/Brio/releases/download/v1/ReChord.exe"))
-        assertFalse(DesktopUpdateChecker.isTrustedInstaller("https://github.com.evil.example/x/releases/download/v1/ReChord.exe"))
-        assertFalse(DesktopUpdateChecker.isTrustedInstaller("https://github.com/Dodzminic/Brio/releases/download/v1/ReChord.zip"))
+        val release = "https://github.com/BrentTolentino/Sostenuto/releases/download/v0.1.0"
+        assertTrue(DesktopUpdateChecker.isTrustedInstaller("$release/Sostenuto-0.1.0-windows-x64-setup.exe"))
+        assertFalse(
+            DesktopUpdateChecker.isTrustedInstaller(
+                "https://github.com/Dodzminic/Brio/releases/download/v0.1.0/Sostenuto-0.1.0-windows-x64-setup.exe",
+            ),
+        )
+        assertFalse(
+            DesktopUpdateChecker.isTrustedInstaller(
+                "https://github.com/BrentTolentino/Sostenuto-evil/releases/download/v0.1.0/Sostenuto.exe",
+            ),
+        )
+        assertFalse(
+            DesktopUpdateChecker.isTrustedInstaller(
+                "http://github.com/BrentTolentino/Sostenuto/releases/download/v0.1.0/Sostenuto.exe",
+            ),
+        )
+        assertFalse(
+            DesktopUpdateChecker.isTrustedInstaller(
+                "https://github.com.evil.example/BrentTolentino/Sostenuto/releases/download/v0.1.0/Sostenuto.exe",
+            ),
+        )
+        assertFalse(
+            DesktopUpdateChecker.isTrustedInstaller(
+                "$release/../../Other/releases/download/v1/Sostenuto.exe",
+            ),
+        )
+        assertFalse(DesktopUpdateChecker.isTrustedInstaller("$release/Sostenuto-0.1.0-windows-x64-setup.zip"))
         assertFalse(DesktopUpdateChecker.isTrustedInstaller("not a url"))
     }
 

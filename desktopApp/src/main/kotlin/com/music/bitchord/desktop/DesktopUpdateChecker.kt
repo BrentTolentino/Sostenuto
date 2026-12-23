@@ -34,11 +34,9 @@ internal object DesktopUpdateChecker {
         val notes: String?,
     )
 
-    // The PC version's own repo, published with the ReChord author's permission.
-    private const val RELEASES_URL =
-        "https://api.github.com/repos/Dodzminic/Brio/releases?per_page=10"
+    private const val RELEASES_URL = DesktopIdentity.RELEASES_URL
 
-    val currentVersion: String = System.getProperty("bitchord.version") ?: "1.21.1"
+    val currentVersion: String = System.getProperty("bitchord.version") ?: "0.1.0"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -82,9 +80,9 @@ internal object DesktopUpdateChecker {
     }
 
     /**
-     * The release names its files `BitChord-<version>-windows-x64-setup.exe` and
-     * `BitChord-<version>-linux-x86_64.AppImage` (see .github/workflows/release.yml); match on the
-     * platform part so a version change does not matter.
+     * The release names its files `Sostenuto-<version>-windows-x64-setup.exe` and
+     * `Sostenuto-<version>-linux-x86_64.AppImage`; match on the platform part so a version change
+     * does not matter.
      */
     private fun installerUrl(release: JsonObject): String? {
         val suffixes = when {
@@ -103,11 +101,22 @@ internal object DesktopUpdateChecker {
         return null
     }
 
-    /** Whether [url] is a release file on GitHub: the only place "Update now" downloads from. */
+    /**
+     * Whether [url] is an installer on Sostenuto's own GitHub releases: the only place "Update now"
+     * downloads from. The path must sit strictly under the repository's download prefix, with no
+     * `..` segment, so a lookalike repository or a traversal path is refused.
+     */
     internal fun isTrustedInstaller(url: String): Boolean = runCatching {
         val uri = java.net.URI(url)
-        uri.scheme == "https" && uri.host == "github.com" &&
-            uri.path.contains("/releases/download/") && uri.path.endsWith(".exe", ignoreCase = true)
+        val path = uri.path.orEmpty()
+        val prefix = "/BrentTolentino/Sostenuto/releases/download/"
+        uri.scheme == "https" &&
+            uri.host.equals("github.com", ignoreCase = true) &&
+            uri.port == -1 &&
+            path.startsWith(prefix) &&
+            path.length > prefix.length &&
+            !path.contains("..") &&
+            path.endsWith(".exe", ignoreCase = true)
     }.getOrDefault(false)
 
     /**
@@ -115,9 +124,9 @@ internal object DesktopUpdateChecker {
      * size is unknown), and returns the file. GitHub redirects to its file host; that is followed.
      */
     fun downloadInstaller(url: String, onProgress: (Float?) -> Unit): java.io.File {
-        require(isTrustedInstaller(url)) { "Not a Brio release file: $url" }
+        require(isTrustedInstaller(url)) { "Not a Sostenuto release file: $url" }
         val name = url.substringAfterLast('/').replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val target = java.nio.file.Files.createTempDirectory("rechord-update-").resolve(name).toFile()
+        val target = java.nio.file.Files.createTempDirectory("sostenuto-update-").resolve(name).toFile()
         val client = java.net.http.HttpClient.newBuilder()
             .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
             .connectTimeout(java.time.Duration.ofSeconds(15))
