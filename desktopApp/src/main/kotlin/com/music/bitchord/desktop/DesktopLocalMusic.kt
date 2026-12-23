@@ -64,11 +64,11 @@ object DesktopLocalMusic {
     internal fun roots(): List<Path> {
         val chosen = folder()
         if (chosen != null) return listOf(chosen)
-        val home = Paths.get(System.getProperty("user.home"))
         // Windows can move Music and Downloads (to OneDrive, another drive), and the profile's
-        // own Music folder is then empty or gone; ask Windows where they really are.
-        val music = knownFolder(KnownFolders.FOLDERID_Music) ?: home.resolve("Music")
-        val downloads = knownFolder(KnownFolders.FOLDERID_Downloads) ?: home.resolve("Downloads")
+        // own Music folder is then empty or gone; ask Windows where they really are. On Linux the
+        // XDG user dirs say where they are, in whatever language and folder the listener picked.
+        val music = knownFolder(KnownFolders.FOLDERID_Music) ?: DesktopXdgDirs.musicDir()
+        val downloads = knownFolder(KnownFolders.FOLDERID_Downloads) ?: DesktopXdgDirs.downloadDir()
         return listOf(music, downloads).distinct()
     }
 

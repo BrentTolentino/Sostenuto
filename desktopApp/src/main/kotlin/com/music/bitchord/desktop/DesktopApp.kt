@@ -2619,7 +2619,13 @@ fun BitChordDesktopApp() {
     }
     DisposableEffect(tray, trayIconEnabled) {
         if (trayIconEnabled) tray.start()
-        onDispose { tray.stop() }
+        // On Linux an icon exists only while a watcher has accepted it; closing without one
+        // minimizes instead of hiding into a state with no way back. See [DesktopWindowVisibility].
+        DesktopWindowVisibility.trayAvailable = { trayIconEnabled && tray.isRegistered }
+        onDispose {
+            DesktopWindowVisibility.trayAvailable = { false }
+            tray.stop()
+        }
     }
     // Deliberately not a key on the effect above.
     DisposableEffect(trayIconEnabled) {

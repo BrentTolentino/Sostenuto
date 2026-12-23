@@ -68,6 +68,16 @@ internal class DesktopStatusNotifierController(
 
     private var connection: DBusConnection? = null
     private var started = false
+
+    /**
+     * True once a StatusNotifier watcher accepted the icon. A session with no watcher (or a
+     * registration that failed or was stopped) reports false, so closing the window never hides
+     * it somewhere it cannot be brought back from.
+     */
+    @Volatile
+    var isRegistered: Boolean = false
+        private set
+
     private var nowPlaying: String? = null
     private var playing = false
 
@@ -112,9 +122,19 @@ internal class DesktopStatusNotifierController(
                     StatusNotifierWatcher::class.java,
                 )
                 watcher.RegisterStatusNotifierItem(bus.uniqueName)
-                synchronized(lock) { connection = bus }
+                val accepted = synchronized(lock) {
+                    if (started) {
+                        connection = bus
+                        isRegistered = true
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!accepted) runCatching { bus.close() }
             }.onFailure { failure ->
                 synchronized(lock) {
+                    isRegistered = false
                     connection?.close()
                     connection = null
                     started = false
@@ -150,6 +170,7 @@ internal class DesktopStatusNotifierController(
         }
         val bus = synchronized(lock) {
             started = false
+            isRegistered = false
             val current = connection
             connection = null
             current
