@@ -120,6 +120,29 @@ internal object DesktopUpdateChecker {
     }.getOrDefault(false)
 
     /**
+     * What "Update now" opens when it cannot install by itself. Linux packages update through the
+     * system package manager or by replacing the AppImage, so Linux opens only the release page;
+     * other platforms keep the installer choice. Only Sostenuto's own GitHub release pages or
+     * files are accepted.
+     */
+    internal fun manualUpdateUrl(update: UpdateInfo, isLinux: Boolean): String? {
+        val chosen = if (isLinux) update.releaseUrl else update.downloadUrl ?: update.releaseUrl
+        return chosen.takeIf(::isTrustedReleaseUrl)
+    }
+
+    /** Whether [url] is a page or file on Sostenuto's own GitHub releases. */
+    internal fun isTrustedReleaseUrl(url: String): Boolean = runCatching {
+        val uri = java.net.URI(url)
+        val path = uri.path.orEmpty()
+        val prefix = "/BrentTolentino/Sostenuto/releases"
+        uri.scheme == "https" &&
+            uri.host.equals("github.com", ignoreCase = true) &&
+            uri.port == -1 &&
+            (path == prefix || path.startsWith("$prefix/")) &&
+            !path.contains("..")
+    }.getOrDefault(false)
+
+    /**
      * Downloads the installer at [url] into a fresh temp folder, reporting 0..1 (or null when the
      * size is unknown), and returns the file. GitHub redirects to its file host; that is followed.
      */

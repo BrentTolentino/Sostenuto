@@ -50,7 +50,8 @@ internal fun DesktopUpdateDialog(
 
     fun updateNow() {
         if (!canInstall) {
-            DesktopExternalLinks.open(update.downloadUrl ?: update.releaseUrl)
+            val url = DesktopUpdateChecker.manualUpdateUrl(update, DesktopPlatform.isLinux)
+            if (url != null) DesktopExternalLinks.open(url) else DesktopTrackLog.log("update: release page URL rejected")
             onLater()
             return
         }

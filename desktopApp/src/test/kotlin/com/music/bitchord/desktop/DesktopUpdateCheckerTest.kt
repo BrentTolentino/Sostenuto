@@ -82,4 +82,63 @@ class DesktopUpdateCheckerTest {
         )
         assertEquals("What's new\n\n• Faster sign-in\n• Settings icons\n\nSee the release", notes)
     }
+
+    @Test
+    fun linuxOpensOnlyTheReleasePage() {
+        val page = "https://github.com/BrentTolentino/Sostenuto/releases/tag/v0.1.1"
+        val installer =
+            "https://github.com/BrentTolentino/Sostenuto/releases/download/v0.1.1/Sostenuto-0.1.1-windows-x64-setup.exe"
+        val update = DesktopUpdateChecker.UpdateInfo("0.1.1", page, installer, null)
+
+        assertEquals(page, DesktopUpdateChecker.manualUpdateUrl(update, isLinux = true))
+        assertEquals(installer, DesktopUpdateChecker.manualUpdateUrl(update, isLinux = false))
+        assertEquals(
+            page,
+            DesktopUpdateChecker.manualUpdateUrl(update.copy(downloadUrl = null), isLinux = false),
+        )
+        assertEquals(
+            page,
+            DesktopUpdateChecker.manualUpdateUrl(update.copy(downloadUrl = null), isLinux = true),
+        )
+    }
+
+    @Test
+    fun manualUpdateUrlRejectsForeignOrUntrustedPages() {
+        val page = "https://github.com/BrentTolentino/Sostenuto/releases/tag/v0.1.1"
+        val installer =
+            "https://github.com/BrentTolentino/Sostenuto/releases/download/v0.1.1/Sostenuto-0.1.1-windows-x64-setup.exe"
+        for (url in listOf(
+            "https://github.com/Dodzminic/Brio/releases/tag/v0.1.1",
+            "https://github.com/BrentTolentino/Sostenuto-evil/releases/tag/v0.1.1",
+            "http://github.com/BrentTolentino/Sostenuto/releases/tag/v0.1.1",
+            "https://github.com.evil.example/BrentTolentino/Sostenuto/releases/tag/v0.1.1",
+            "https://github.com/BrentTolentino/Sostenuto/releases/../other",
+            "https://github.com/BrentTolentino/Sostenuto/wiki",
+            "not a url",
+        )) {
+            assertFalse(DesktopUpdateChecker.isTrustedReleaseUrl(url), "should reject $url")
+            assertNull(
+                DesktopUpdateChecker.manualUpdateUrl(
+                    DesktopUpdateChecker.UpdateInfo("0.1.1", url, null, null),
+                    isLinux = true,
+                ),
+                "Linux should reject $url",
+            )
+        }
+        assertNull(
+            DesktopUpdateChecker.manualUpdateUrl(
+                DesktopUpdateChecker.UpdateInfo("0.1.1", page, "https://example.com/Sostenuto.exe", null),
+                isLinux = false,
+            ),
+            "Windows must not open an untrusted installer URL",
+        )
+        assertNull(
+            DesktopUpdateChecker.manualUpdateUrl(
+                DesktopUpdateChecker.UpdateInfo("0.1.1", page, "https://github.com/BrentTolentino/Sostenuto/wiki", null),
+                isLinux = false,
+            ),
+        )
+        assertTrue(DesktopUpdateChecker.isTrustedReleaseUrl(installer))
+        assertTrue(DesktopUpdateChecker.isTrustedReleaseUrl("https://github.com/BrentTolentino/Sostenuto/releases"))
+    }
 }
