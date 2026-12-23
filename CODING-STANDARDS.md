@@ -122,11 +122,12 @@ Status:
    label `Sostenuto — YouTube Music session`. Never print cookies, tokens, or addon keys.
 6. Logging goes through `DesktopTrackLog` into `desktop.log` with enough context to debug, no
    secrets, and no user paths beyond home-directory names.
-7. Updates point at Sostenuto releases. Trust check accepts only
-   `https://github.com/BrentTolentino/Sostenuto/releases/download/` + `.exe`; Linux cannot install
-   in place (`canInstall = false`) and "Update now" opens the release page via
-   `manualUpdateUrl`; temp downloads use the `sostenuto-update-` prefix; the rejection message is
-   "Not a Sostenuto release file".
+7. Updates point at Sostenuto releases. `isTrustedReleaseUrl(url)` accepts only
+   `https://github.com/BrentTolentino/Sostenuto/releases` pages below that path (no `..`), parsed
+   with `java.net.URI`; installer downloads additionally require `/releases/download/` and a
+   `.exe` suffix. Linux cannot install in place (`canInstall = false`) and "Update now" opens
+   only the release page via `manualUpdateUrl(update, isLinux)`; temporary downloads use the
+   `sostenuto-update-` prefix; the rejection message is "Not a Sostenuto release file".
 8. Linux audio backends:
    - System mixer: existing Java Sound `SourceDataLine` through ALSA `default`
      (PipeWire/PulseAudio); label "System mixer (PipeWire/PulseAudio)".
@@ -153,7 +154,8 @@ Status:
    `fidelity()`; `bitPerfectBlockers()` is platform-aware with an injectable platform for tests.
 5. Update contract: `DesktopUpdateChecker.UpdateInfo(version, releaseUrl, downloadUrl, notes)`;
    `newestInstallable` is platform-aware; `manualUpdateUrl(update, isLinux)` selects the release
-   page on Linux. Trust checks parse URLs with `java.net.URI`, not string prefix matches alone.
+   page on Linux; `isTrustedReleaseUrl(url)` validates release pages/downloads with
+   `java.net.URI`, not string prefix matches alone (Section 5.7).
 6. If a contract changes, update implementation, tests, docs, and evidence in the same commit or
    PR. Do not rename frozen internal identifiers (Section 2.9).
 

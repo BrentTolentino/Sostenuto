@@ -34,9 +34,9 @@ Sostenuto targets **Linux x86_64** (Mint and CachyOS are the supported desktops)
 
 | Distribution | What to use | How |
 | --- | --- | --- |
-| **Linux Mint** (Ubuntu-based) | `.deb` | Download `Sostenuto-<version>-linux-amd64.deb` from [Releases](https://github.com/BrentTolentino/Sostenuto/releases) and run `sudo apt install ./Sostenuto-*.deb` |
-| **CachyOS / Arch** | AUR / `PKGBUILD` | Build [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD) in this repository with `makepkg -si` (the AUR package name is `sostenuto`) |
-| **Any Linux desktop** | AppImage | Download `Sostenuto-<version>-linux-x86_64.AppImage`, `chmod +x` it, and run it |
+| **Linux Mint** (Ubuntu-based) | `.deb` | Download `Sostenuto-<version>-linux-amd64.deb` from [Releases](https://github.com/BrentTolentino/Sostenuto/releases) and run `sudo apt install ./Sostenuto-*.deb` (needs `libasound2`, normally installed) |
+| **CachyOS / Arch** | AUR / `PKGBUILD` | Build [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD) in this repository with `makepkg -si` (the AUR package name is `sostenuto`; not yet submitted to the AUR) |
+| **Any Linux desktop** | AppImage | Download `Sostenuto-<version>-linux-x86_64.AppImage`, `chmod +x` it, and run it (or run it with `--appimage-extract-and-run` if FUSE is unavailable) |
 | **From source** | Gradle + JDK 21 | Follow [SETUP.md](SETUP.md) |
 
 Sostenuto 0.1.0 is the first release. If no release is listed on GitHub yet, build from source with [SETUP.md](SETUP.md).

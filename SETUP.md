@@ -21,9 +21,12 @@ Notes:
 - **CMake, Ninja and g++** build the small native Automix analyser under `desktopApp/native/`.
   Without them Gradle skips the analyser and logs "no usable cmake — building without the Automix
   analyser".
-- **`fakeroot` and `binutils`** are only needed for `.deb` packaging.
+- **`binutils`** supplies `objcopy`, which `jlink` uses while building the app image
+  (`:desktopApp:createDistributable`, and therefore the AppImage). **`fakeroot`** is only needed
+  for `.deb` packaging.
 - **Runtime library:** `libasound2` on Mint / `alsa-lib` on Arch (normally already installed).
-  `alsa-utils` gives you `aplay` and `amixer` for troubleshooting.
+  The generated `.deb` does not declare `libasound2` in its `Depends`, so install it if it is
+  missing. `alsa-utils` gives you `aplay` and `amixer` for troubleshooting.
 - A working desktop session (GTK 3, X11 or XWayland, OpenGL, ALSA) is expected at run time.
 
 ---
@@ -71,7 +74,13 @@ CachyOS desktop and are recorded in `docs/testing/linux-*.md`.
 ./gradlew :desktopApp:packageDeb
 ```
 
-Output is under `desktopApp/build/compose/binaries/main/deb/`. The package name is `sostenuto`.
+Output is under `desktopApp/build/compose/binaries/main/deb/`. The package name is `sostenuto`;
+install it with
+`sudo apt install ./desktopApp/build/compose/binaries/main/deb/sostenuto_0.1.0_amd64.deb` and
+remove it with `sudo apt remove sostenuto` (your preferences, log, and downloads stay). The
+generated package declares only `libc6`, `libgcc-s1`, `libstdc++6`, and `xdg-utils`; install
+`libasound2` if it is not already present. The generated desktop entry has `Categories=Audio` and
+no `StartupWMClass`.
 
 - **AppImage (any distribution, including CachyOS):**
 
@@ -79,16 +88,27 @@ Output is under `desktopApp/build/compose/binaries/main/deb/`. The package name 
 ./gradlew :desktopApp:createDistributable
 desktopApp/packaging/appimage.sh \
   desktopApp/build/compose/binaries/main/app/Sostenuto \
-  dist/Sostenuto-linux-x86_64.AppImage
+  dist/Sostenuto-linux-x86_64.AppImage \
+  /path/to/appimagetool-x86_64.AppImage
 ```
+
+`appimage.sh` takes the `appimagetool` path as its third argument (or in the `APPIMAGETOOL`
+environment variable). CI downloads AppImageKit release 12 and verifies its SHA-256
+(`d918b4df547b388ef253f3c9e7f6529ca81a885395c31f619d9aaf7030499a13`). The AppImage mounts through
+FUSE; on a system without FUSE, run it with `--appimage-extract-and-run`. The AppImage does not
+install a menu entry by itself.
 
 - **CachyOS / Arch (AUR):** `packaging/aur/PKGBUILD` builds from a release tag with
   `makepkg -si`. Build as your normal user — never run `makepkg` as root. The package files
-  `sostenuto.desktop` and `sostenuto.png` sit beside the `PKGBUILD`.
+  `sostenuto.desktop` and `sostenuto.png` sit beside the `PKGBUILD`. The source tarball checksum
+  is `TODO` until the `v0.1.0` tag exists: run `updpkgsums` in `packaging/aur/` and regenerate
+  `.SRCINFO` with `makepkg --printsrcinfo > .SRCINFO` once the tag is published. The package
+  depends on `alsa-lib` and the desktop libraries; it is not yet submitted to the AUR.
 
 - **CI:** `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests;
-  `.github/workflows/desktop-release.yml` builds and attaches the `.deb` and AppImage when a
-  GitHub release is published.
+  `.github/workflows/desktop-release.yml` runs on a published GitHub release (or manually with a
+  tag input), checks that the tag matches the build version, builds and attaches
+  `Sostenuto-<version>-linux-amd64.deb` and `Sostenuto-<version>-linux-x86_64.AppImage`.
 
 ### 5. Environment Variables and Build Overrides
 

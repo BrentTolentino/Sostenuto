@@ -71,14 +71,16 @@ from `DesktopApp.kt`:
    drafts are skipped; a `-beta` current version is older than the same release).
 3. If a newer release has an asset matching this platform (`Sostenuto-...AppImage` or
    `...-linux-amd64.deb` on Linux), the dialog shows "Update available". On Linux, "Update now"
-   opens the release page (`manualUpdateUrl(update)`) and never runs an installer; the user
-   upgrades through `.deb`/AUR/AppImage as they installed it. If no asset matches, the release page
-   still opens.
+   opens only the release page (`manualUpdateUrl(update, isLinux)`) and never runs an installer;
+   the user upgrades through `.deb`/AUR/AppImage as they installed it. If no asset matches, the
+   release page still opens.
 4. Network and parse errors are swallowed. No internet means no dialog.
-5. Downloads are only ever accepted from
-   `https://github.com/BrentTolentino/Sostenuto/releases/download/` ending in `.exe` (the Windows
-   installer path, retained for parity); anything else is rejected with "Not a Sostenuto release
-   file". Temporary downloads use the `sostenuto-update-` prefix.
+5. URLs are validated by `isTrustedReleaseUrl(url)`:
+   `https://github.com/BrentTolentino/Sostenuto/releases` or a path below it, with no `..`, parsed
+   with `java.net.URI`. Downloads additionally require `/releases/download/` and a `.exe` suffix
+   (the Windows installer path, retained for parity); anything else is rejected with "Not a
+   Sostenuto release file". Rejected release pages do not open and are logged as
+   `update: release page URL rejected`. Temporary downloads use the `sostenuto-update-` prefix.
 
 What this means for releasing:
 
@@ -140,14 +142,17 @@ Before publishing, confirm each item on the built files, not just in the source:
       (or remaining failures are documented pre-existing items).
 - [ ] `SostenutoBrandTest` and the grep audits pass; `LICENSE` is untouched; `NOTICE` keeps the
       upstream sections and the Sostenuto notices.
-- [ ] **Linux Mint:** `.deb` installs with `sudo apt install ./Sostenuto-<ver>-linux-amd64.deb`,
-      launches from the menu and terminal with system decorations; the system mixer path plays;
-      the direct ALSA path is checked when a free `hw:` device exists; the Fidelity panel labels
-      both paths honestly; tray/close/restore, second-launch raise, fullscreen, MPRIS
-      (`playerctl`), and XDG folders work; uninstalling leaves user data.
-- [ ] **CachyOS:** the AppImage is executable and runs; the AUR `PKGBUILD` builds with
-      `makepkg -si` and launches from `/usr/bin/sostenuto`; Wayland placement/focus behavior is
-      noted; uninstall leaves user data.
+- [ ] **Linux Mint:** `.deb` installs with `sudo apt install ./Sostenuto-<ver>-linux-amd64.deb`
+      (`libasound2` present; the generated package does not declare it), launches from the menu and
+      terminal with system decorations; the system mixer path plays; the direct ALSA path is
+      checked when a free `hw:` device exists; the Fidelity panel labels both paths honestly;
+      tray/close/restore, second-launch raise, fullscreen, MPRIS (`playerctl`), and XDG folders
+      work; `xprop WM_CLASS` is recorded against `StartupWMClass`; uninstalling leaves user data.
+- [ ] **CachyOS:** the AppImage is executable and runs (with FUSE or
+      `--appimage-extract-and-run`); the AUR `PKGBUILD` has its tarball checksum updated with
+      `updpkgsums`, its `.SRCINFO` regenerated, builds with `makepkg -si`, passes `namcap`, and
+      launches from `/usr/bin/sostenuto`; Wayland placement/focus behavior is noted; uninstall
+      leaves user data.
 - [ ] **Both audio paths:** system mixer works out of the box and never claims bit-perfect;
       direct `hw:` falls back honestly with a logged reason when the card is busy (EBUSY).
 - [ ] **Update check:** an installed build sees the new release as latest with no false prompt;
@@ -160,7 +165,7 @@ Before publishing, confirm each item on the built files, not just in the source:
 Run a build with a version forced low against the real latest release:
 
 ```bash
-./gradlew :desktopApp:run -Pbitchord.version=0.0.1
+./gradlew :desktopApp:run "-Pbitchord.version=0.0.1"
 ```
 
 The "Update available" dialog should appear and "Update now" should open the Sostenuto release

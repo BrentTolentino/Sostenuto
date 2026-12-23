@@ -104,32 +104,49 @@ Playback goes through `DesktopAudioSink`. Linux offers two paths:
   `https://api.github.com/repos/BrentTolentino/Sostenuto/releases?per_page=10`, ignores drafts,
   and compares the newest release with the running version (`-Dbitchord.version`, fallback
   `0.1.0`).
-- On Linux an update is not installed in place (`canInstall = false`): "Update now" opens the
-  release page using `manualUpdateUrl(update)`, so the user upgrades through their package manager
-  (`.deb`, AUR) or by downloading the AppImage.
-- The download trust check is scoped to
-  `https://github.com/BrentTolentino/Sostenuto/releases/download/` with a `.exe` path suffix,
-  parsed with `java.net.URI`; temp downloads use the `sostenuto-update-` prefix and rejected URLs
-  report "Not a Sostenuto release file".
+- On Linux an update is not installed in place (`canInstall = false`): "Update now" calls
+  `manualUpdateUrl(update, isLinux)`, which returns only the release page URL on Linux, so the
+  user upgrades through their package manager (`.deb`, AUR) or by downloading the AppImage. Other
+  platforms keep `downloadUrl ?: releaseUrl`.
+- Every URL goes through `isTrustedReleaseUrl(url)` (`java.net.URI`; `https`, host `github.com`,
+  port `-1`, path exactly `/BrentTolentino/Sostenuto/releases` or below it, no `..`). The Windows
+  installer path additionally requires `/releases/download/` and a `.exe` suffix. Rejected pages
+  do not open (logged as `update: release page URL rejected`); rejected downloads report "Not a
+  Sostenuto release file". Temp downloads use the `sostenuto-update-` prefix.
 
 ## Packaging
 
 - `desktopApp/build.gradle.kts` `nativeDistributions` holds the Sostenuto package metadata
-  (`packageName`, version from `sostenutoMajorMinor`/`desktopVersionCode`, Linux icon, category,
-  license).
+  (`packageName = "sostenuto"` inside `linux { ... }`, version from
+  `sostenutoMajorMinor`/`desktopVersionCode`, Linux icon, category, maintainer, license).
 - **Debian/Ubuntu (Mint):** `./gradlew :desktopApp:packageDeb` builds the `.deb`; CI renames it to
-  `Sostenuto-<version>-linux-amd64.deb`.
-- **AppImage (any distro, CachyOS):** `./gradlew :desktopApp:createDistributable`, then
-  `desktopApp/packaging/appimage.sh <app-image-dir> <out.AppImage> [appimagetool]` wraps the app
-  image; CI downloads a pinned `appimagetool` (checksum verified) and uploads
-  `Sostenuto-<version>-linux-x86_64.AppImage`.
-- **AUR (CachyOS/Arch):** `packaging/aur/PKGBUILD`, `sostenuto.desktop`, `sostenuto.png`; the
-  package installs into `/opt/sostenuto` with `/usr/bin/sostenuto`.
+  `Sostenuto-<version>-linux-amd64.deb`. The generated package installs under `/opt/sostenuto` and
+  its `Depends` lists only `libc6`, `libgcc-s1`, `libstdc++6`, and `xdg-utils` (Compose 1.10.3
+  exposes no dependency list), so `libasound2` and the desktop libraries must already be present
+  (normal on Mint). Its desktop entry has `Categories=Audio` and no `StartupWMClass`; `postinst`
+  installs it with `xdg-desktop-menu` from `/opt/sostenuto/lib/sostenuto-Sostenuto.desktop`.
+  The GPL-3.0 text is at `/opt/sostenuto/share/doc/copyright`.
+- **AppImage (any distro, CachyOS):** `./gradlew :desktopApp:createDistributable` (needs `objcopy`
+  from `binutils`), then
+  `desktopApp/packaging/appimage.sh <app-image-dir> <out.AppImage> <appimagetool>` (or
+  `APPIMAGETOOL=<path>`) wraps the app image with `Sostenuto.AppDir`, `AppRun`,
+  `sostenuto.desktop`, `sostenuto.png`, and `.DirIcon`; CI downloads pinned AppImageKit release 12
+  (SHA-256 verified) and uploads `Sostenuto-<version>-linux-x86_64.AppImage`. The AppImage needs
+  FUSE to mount; use `--appimage-extract-and-run` where FUSE is unavailable. The desktop entry
+  sets `StartupWMClass=com-music-bitchord-desktop-MainKt` pending Mint `xprop WM_CLASS`
+  confirmation.
+- **AUR (CachyOS/Arch):** `packaging/aur/PKGBUILD`, `sostenuto.desktop`, `sostenuto.png`, and a
+  `.SRCINFO` stub; `depends` includes `alsa-lib` plus the desktop libraries, `options=('!strip')`,
+  and the package installs into `/opt/sostenuto` with `/usr/bin/sostenuto`, the desktop entry,
+  a hicolor 512x512 icon, and `LICENSE`/`NOTICE` under `/usr/share/licenses/sostenuto/`. The
+  source tarball checksum is `TODO` until the `v0.1.0` tag exists (Step 9: `updpkgsums`,
+  `makepkg --printsrcinfo > .SRCINFO`); the package is not yet submitted to the AUR.
 - **Architecture:** x86_64 only in 0.1.0. Linux packages are built on Ubuntu 22.04 against its
   glibc and require a desktop session (GTK 3, X11 or XWayland, OpenGL, ALSA).
 - **CI:** `.github/workflows/desktop-check.yml` runs the JVM tests on push/pull request;
-  `.github/workflows/desktop-release.yml` builds and attaches the `.deb` and AppImage when a
-  GitHub release is published.
+  `.github/workflows/desktop-release.yml` runs on `release: [published]` or `workflow_dispatch`
+  with a `tag` input, validates the tag against the build version, runs the JVM tests, builds
+  and verifies the `.deb` and AppImage, and uploads both with `gh release upload --clobber`.
 
 ## Tests
 

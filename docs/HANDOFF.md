@@ -27,13 +27,22 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
 3. Run from source: `./gradlew :desktopApp:run`
 4. Tests: `./gradlew :desktopApp:test :shared:jvmTest :sharedUi:jvmTest --console=plain -q`
 5. Packaging:
-   - Linux Mint: `./gradlew :desktopApp:packageDeb` produces the `.deb`.
-   - Any distro / CachyOS: `./gradlew :desktopApp:createDistributable` then
-     `desktopApp/packaging/appimage.sh` produces the AppImage (CI builds both; see
-     `.github/workflows/desktop-release.yml`).
-   - CachyOS / Arch: `packaging/aur/PKGBUILD` (with `sostenuto.desktop` and `sostenuto.png`
-     beside it) builds with `makepkg -si` from a release tag. Never run `makepkg` as root.
-   - CI: `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests.
+   - Linux Mint: `./gradlew :desktopApp:packageDeb` (needs `fakeroot`) produces the `.deb` under
+     `desktopApp/build/compose/binaries/main/deb/`; install with
+     `sudo apt install ./desktopApp/build/compose/binaries/main/deb/sostenuto_0.1.0_amd64.deb`.
+   - Any distro / CachyOS: `./gradlew :desktopApp:createDistributable` (needs `objcopy` from
+     `binutils`) then
+     `desktopApp/packaging/appimage.sh <app-image-dir> <out.AppImage> <appimagetool>`
+     (or `APPIMAGETOOL=<path>`) produces the AppImage; run it with
+     `--appimage-extract-and-run` if FUSE is unavailable. CI builds both; see
+     `.github/workflows/desktop-release.yml`.
+   - CachyOS / Arch: `packaging/aur/PKGBUILD` (with `sostenuto.desktop`, `sostenuto.png`, and a
+     `.SRCINFO` stub beside it) builds with `makepkg -si` from a release tag. Never run `makepkg`
+     as root. The tarball checksum is `TODO` until the `v0.1.0` tag exists: run `updpkgsums` and
+     `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/` first. Not yet submitted to the AUR.
+   - CI: `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests;
+     `.github/workflows/desktop-release.yml` runs on a published release (or manual tag input) and
+     attaches `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage`.
 
 ## Rules the owner set
 
@@ -83,35 +92,57 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
    and `desktopVersionCode`; the package version is `major.minor.code` (first release `0.1.0`).
    The `-Pbitchord.version=X.Y.Z` override and `bitchord.version` runtime property are internal
    names kept from upstream.
-2. Commit, tag `vX.Y.Z`, and the owner pushes `main` and the tag to `origin`.
+2. Commit locally; after the release audit passes, tag `vX.Y.Z` locally. The owner pushes `main`
+   and the tag to `origin`.
 3. The owner publishes a GitHub release for the tag with the body from
    `docs/releases/sostenuto-v<ver>.md`. Publishing triggers
    `.github/workflows/desktop-release.yml`, which builds and attaches
    `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage`.
 4. AUR (owner, on CachyOS): from the real tag tarball run `updpkgsums` and
-   `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`, validate with `makepkg -si`, then
-   submit the `sostenuto` package to the AUR.
+   `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`, validate with `makepkg -si` and
+   `namcap`, then submit the `sostenuto` package to the AUR.
 
 ## Where things stand (23 Dec 2026)
 
-- Sostenuto is a fresh fork based on Brio v1.22.3 (base commit `4565d173`). The Linux port is in
-  progress; **no Sostenuto release has been published yet**. The approved construction plan lives
-  at `plans/sostenuto-linux-port.md` in the working folder (untracked, not committed).
-- Order of work: documentation charter → Linux baseline and CI check → Sostenuto rebrand and
-  identity → Linux audio backend → honest Linux fidelity → Linux window/tray/XDG → packaging,
-  AUR and CI → upstream-sync policy and doc reconciliation → 0.1.0 release audit.
-- Known limits to document as they land:
+- Sostenuto is a fresh fork based on Brio v1.22.3 (base commit `4565d173`). The Linux port is
+  implemented locally in Steps 1–7 (documentation charter, baseline/CI check, rebrand, Linux audio
+  backend, honest fidelity, window/tray/XDG, packaging/AUR/CI) and this Step 8 reconciles the docs;
+  Step 9 (0.1.0 release audit and release notes) is next. **No Sostenuto release has been
+  published yet.** The approved construction plan lives at `plans/sostenuto-linux-port.md` in the
+  working folder (untracked, not committed).
+- Local verification: full JVM suite 869/869 passing (desktop 487, shared 240, sharedUi 142);
+  `createDistributable` and `packageDeb` build locally with the host tools. The Mint/CachyOS
+  host checks (window/tray/MPRIS, playback devices, deb install/remove, AppImage/PKGBUILD build
+  and `namcap`) and the GitHub release workflow run are pending the owner and recorded in
+  `docs/testing/linux-*.md`.
+- Known limits (0.1.0):
   - A direct `hw:` ALSA device may return EBUSY when PipeWire/PulseAudio holds the card;
     Sostenuto falls back to the system mixer and labels it honestly. No native PipeWire client
     ships in 0.1.0.
+  - The system mixer is never bit-perfect; bit-perfect is shown only for direct exact ALSA
+    transport (`S16_LE`/`FLOAT_LE`, no soft resampling), no DSP, volume at 100%, and a known PCM
+    format. Volume below 100% is a blocker on both platforms.
   - Wayland window placement/focus is best-effort (the compositor may refuse to raise).
   - Desktop notifications are a no-op on Linux in 0.1.0.
+  - Without a StatusNotifier watcher there is no tray icon; close-to-tray then minimizes instead
+    of hiding (Ctrl+Q quits). A watcher that disappears after registration is not noticed until
+    the tray controller restarts.
+  - The generated `.deb` declares only `libc6`, `libgcc-s1`, `libstdc++6`, and `xdg-utils`; Mint
+    users need `libasound2` (normally installed). Its desktop entry has `Categories=Audio` and no
+    `StartupWMClass`; the AppImage/AUR entries set
+    `StartupWMClass=com-music-bitchord-desktop-MainKt` pending Mint `xprop WM_CLASS` confirmation.
+  - AppImage requires FUSE unless run with `--appimage-extract-and-run`.
+  - AUR pipeline: the source tarball checksum is `TODO` until the `v0.1.0` tag exists (run
+    `updpkgsums`, then `makepkg --printsrcinfo > .SRCINFO`); the package is not submitted to the
+    AUR yet.
   - x86_64 only.
 
 ## Upstream sync
 
 See [docs/UPSTREAM-SYNC-POLICY.md](UPSTREAM-SYNC-POLICY.md). Check upstream Brio before each
-Sostenuto release; `upstream` is read-only; never push there.
+Sostenuto release and monthly; `upstream` is read-only; never push there. The 2026-12-23 check
+found Brio `1.22.10` (`a772c76d`, 28 commits ahead of base `4565d173`); nothing was merged or
+cherry-picked yet — evaluate commits against the policy's protected-file map first.
 
 ## Useful places in the code
 
