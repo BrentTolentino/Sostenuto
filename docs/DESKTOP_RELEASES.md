@@ -1,114 +1,167 @@
-# Desktop releases and the update check
+# Sostenuto desktop releases and the update check
 
-How a desktop build gets its version, how its files are named on the releases page, and how the
-app finds out a newer one exists. Windows already follows all of this; every Linux variant
-(AppImage, deb, rpm, and anything added later) has to follow the same protocol. If a Linux file
-breaks one of the rules below, the update check silently stops working for Linux users.
+How a Sostenuto Linux desktop build gets its version, how its files are named on the releases
+page, how the app finds out a newer one exists, and what to check before publishing. The Windows
+release protocol used by Brio is not used by Sostenuto; upstream release notes remain in the Brio
+repository and in `docs/releases/` history.
 
 ## 1. One version, stamped from one place
 
-- The version is a plain string such as `1.8` or `1.8-beta1`. No leading `v`.
-- `desktopApp/build.gradle.kts` reads it from `-Pbitchord.version=...` and falls back to a default
-  (`appVersion`). CI passes the tag with the `v` removed (`v1.8` becomes `1.8`).
-- The app reads the same value at runtime from the `bitchord.version` system property. It is baked
-  into every package by `jvmArgs("-Dbitchord.version=$appVersion")` in the `compose.desktop`
-  block of `desktopApp/build.gradle.kts`, which covers exe, msi, deb, rpm and the AppImage (it
-  wraps the same app image, so `appimage.sh` needs nothing). Do not remove that line, and do not
-  add a separate launcher that skips it: the app would then report the hardcoded fallback and the
-  update check would compare against the wrong version.
-- A pre-release version carries a suffix after a dash: `1.8-beta1`. The update check treats
-  `1.8-beta1` as older than `1.8`, and `1.8` as older than `1.9`.
+- The public version is a plain string such as `0.1.0` (no leading `v`). First release: `0.1.0`.
+- `desktopApp/build.gradle.kts` defines:
+  - `sostenutoMajorMinor = "0.1"` — the major.minor line;
+  - `desktopVersionCode = 0` — the numeric build segment;
+  - `nativePackageVersion = "$sostenutoMajorMinor.$desktopVersionCode"` → `0.1.0`;
+  - `appVersion` — `-Pbitchord.version=...` when passed (with any leading `v` removed), otherwise
+    `nativePackageVersion` (`0.1.0`).
+- The `appVersion` is baked into every package by
+  `jvmArgs("-Dbitchord.version=$appVersion")` in the `compose.desktop` block of
+  `desktopApp/build.gradle.kts`, covering deb and the AppImage (which wraps the same app image).
+  Do not remove that line: the app would fall back to its hardcoded `0.1.0` default and the update
+  check would compare against the wrong version.
+- `-Pbitchord.version=0.1.0` remains the build-time override (the property name is an internal
+  identifier kept from upstream).
+- A pre-release suffix such as `0.2.0-beta1` is treated as older than `0.2.0`, which is older
+  than `0.2.1`.
 
-## 2. The installer's own version is numeric
+## 2. Package versions are numeric
 
-Installer formats reject `-beta1`, so `nativePackageVersion` in `desktopApp/build.gradle.kts`
-builds a separate numeric one: `major.minor.desktopVersionCode`, for example `1.8.26`.
+Installer formats need a numeric version, so `nativePackageVersion` is `major.minor.code`
+(`0.1.0` for the first release).
 
-- Bump `desktopVersionCode` for **every** build you publish, betas included. Windows only
-  upgrades in place when the numeric version goes up; the same number is treated as "already
-  installed".
-- deb and rpm take the same `nativePackageVersion`, so `apt`/`dnf` upgrade ordering works the same
-  way. Do not hand-edit package versions anywhere else.
-- Never change the Windows `upgradeUuid`. For Linux, never rename the package (`packageName =
-  "BitChord"`) or the upgrade path breaks.
+- Bump `desktopVersionCode` for **every** published build, including betas: `0.1.1`, `0.1.2`, … .
+  Package managers and the AUR compare versions numerically; reusing the same version makes an
+  upgrade look like "already installed".
+- If jpackage rejects a `.0` build segment on the host or CI, use `desktopVersionCode = 1` (giving
+  `0.1.1`) and record the deviation in the plan ledger and release notes.
+- deb uses the same `nativePackageVersion`; do not hand-edit package versions anywhere else.
+- The Linux package name is `sostenuto` and the desktop entry is `sostenuto.desktop`. Do not rename
+  them: upgrades and MPRIS/desktop integration depend on them.
 
 ## 3. File names on the releases page
 
-The release workflow (`.github/workflows/release.yml`) renames build output to these exact
-patterns, where `<v>` is the version from section 1:
+`.github/workflows/desktop-release.yml` builds and uploads these exact names, where `<ver>` is the
+version from section 1 (`0.1.0`):
 
-| Platform | File |
+| Artifact | File |
 |---|---|
-| Windows | `BitChord-<v>-windows-x64-setup.exe` (what the update check downloads) |
-| Windows | `BitChord-<v>-windows-x64.msi` |
-| Windows | `BitChord-<v>-windows-x64-portable.zip` |
-| Linux | `BitChord-<v>-linux-x86_64.AppImage` (preferred by the update check) |
-| Linux | `BitChord-<v>-linux-amd64.deb` (used if there is no AppImage) |
-| Linux | `BitChord-<v>-linux-x86_64.rpm` |
-| macOS | `BitChord-<v>-macos-arm64.dmg` (Apple Silicon; also `.pkg` and `.zip`) |
-| macOS | `BitChord-<v>-macos-x64.dmg` (Intel; also `.pkg` and `.zip`) |
+| Linux Mint / Debian package | `Sostenuto-<ver>-linux-amd64.deb` |
+| Portable Linux AppImage | `Sostenuto-<ver>-linux-x86_64.AppImage` |
 
 Rules:
 
-- Keep the platform tail exactly as above. The update check matches on the ending
-  (`.AppImage`, then `-linux-amd64.deb` on Linux; `-windows-x64-setup.exe` on Windows), not on the
-  version, so a rename here silently breaks it.
-- A new Linux variant (arm64, Flatpak, tar.gz) gets its own tail and is **added to
-  `installerUrl()` in `DesktopUpdateChecker.kt`**. Pick by architecture; today the check assumes
-  x86_64.
-- Upload files to the release, do not rely on the generated source archives.
-
-macOS builds are unsigned. Clear the quarantine flag with `xattr -cr /Applications/BitChord.app`.
-If the app will not start, a missing library may need installing first with Homebrew
-(`brew install <library>`; the exact library still has to be confirmed). The update check does not
-look for macOS files yet, so Mac users get the release page.
+- Keep the platform tails exactly as above. The update check matches Linux assets on the endings
+  `.AppImage`, then `-linux-amd64.deb`; a rename silently stops the check from finding a release
+  asset (it then falls back to the release page).
+- Both files must be attached to the same GitHub release as the tag.
+- Upload built files to the release; do not rely on GitHub's generated source archives. (The AUR
+  `PKGBUILD` fetches the tag tarball `v<ver>.tar.gz` separately.)
+- Only `x86_64` is supported in 0.1.0. A future architecture gets its own suffix and must be added
+  to `installerUrl()` in `DesktopUpdateChecker.kt`.
 
 ## 4. How the app finds an update
 
 `desktopApp/src/main/kotlin/com/music/bitchord/desktop/DesktopUpdateChecker.kt`, shown as a dialog
-from `BitChordDesktopApp` in `DesktopApp.kt`:
+from `DesktopApp.kt`:
 
-1. At launch it calls `GET https://api.github.com/repos/kushagrasinghx/BitChord/releases/latest`.
+1. At launch it calls
+   `GET https://api.github.com/repos/BrentTolentino/Sostenuto/releases?per_page=10`. It reads the
+   release list rather than GitHub's "latest" so pre-releases can be offered to testers.
 2. It strips the `v` from `tag_name` and compares it with `bitchord.version` (numeric, dot by dot;
-   a `-beta` current version is older than the same release).
-3. If newer, it picks the asset for the running OS and shows "Update available" with Download and
-   Later. Download opens the asset URL in the browser. If no asset matches it opens the release
-   page instead. Nothing is installed automatically.
+   drafts are skipped; a `-beta` current version is older than the same release).
+3. If a newer release has an asset matching this platform (`Sostenuto-...AppImage` or
+   `...-linux-amd64.deb` on Linux), the dialog shows "Update available". On Linux, "Update now"
+   opens the release page (`manualUpdateUrl(update)`) and never runs an installer; the user
+   upgrades through `.deb`/AUR/AppImage as they installed it. If no asset matches, the release page
+   still opens.
 4. Network and parse errors are swallowed. No internet means no dialog.
+5. Downloads are only ever accepted from
+   `https://github.com/BrentTolentino/Sostenuto/releases/download/` ending in `.exe` (the Windows
+   installer path, retained for parity); anything else is rejected with "Not a Sostenuto release
+   file". Temporary downloads use the `sostenuto-update-` prefix.
 
 What this means for releasing:
 
-- GitHub's "latest" ignores **drafts and pre-releases**. A release only prompts users once it is
-  published as a normal release. Mark betas as pre-release so they never prompt anyone.
-- The git tag must be `v<version>` (`v1.8`). The workflow also accepts only `v*.*.*`; for a
-  two-part version like `v1.8` use the manual `workflow_dispatch` with `version` filled in, or
-  tag `v1.8.0` and make sure the tag and the stamped version agree.
-- Linux and Windows files must be on the **same release**, because there is only one "latest".
-  Do not publish a Windows-only release and a separate Linux-only one: whichever is newer becomes
-  "latest" and the other platform will see no asset for itself (it falls back to the release page).
+- Mark beta releases as pre-release. A release prompts users only once it is published as a normal
+  release and is newer than their build.
+- The git tag must be `v<version>` (`v0.1.0`). `.github/workflows/desktop-release.yml` validates
+  `^v[0-9]+\.[0-9]+\.[0-9]+$` and that the tag matches `nativePackageVersion` from
+  `desktopApp/build.gradle.kts`.
+- Sostenuto has one release stream: the deb and AppImage are attached to the same release.
 
-## 5. Checklist for a Linux build
+## 5. Release notes
 
-Before publishing, confirm each of these on the built files, not just in the source:
+Each release notes file lives at `docs/releases/sostenuto-v<ver>.md` (for 0.1.0:
+`docs/releases/sostenuto-v0.1.0.md`) and follows the customer-friendly Release Notes Standard in
+`docs/RECHORD-STANDARDS.md`: plain listener language (no developer jargon), an explicit
+`*Where to find it:*` path using exact on-screen labels for every applicable feature or toggle,
+and the GPL-3.0 credit/license footer written manually (the desktop release workflow does not
+append it automatically, unlike the Android workflow). Describe Sostenuto's Linux install options
+(.deb, AUR `sostenuto`, AppImage) and the honest audio behavior.
 
-- [ ] Version stamped (`-Pbitchord.version=<v>`). Launch each built file and check Settings shows the
-      same version.
-- [ ] `desktopVersionCode` is higher than the last published build.
-- [ ] The three files are named exactly as in section 3.
-- [ ] They are attached to the same release as the Windows files.
-- [ ] The release is not a draft or pre-release (for a real release).
-- [ ] Install the previous release, then the new one over it: deb with `sudo apt install
-      ./BitChord-*.deb`, rpm with `sudo dnf upgrade ./BitChord-*.rpm`. It must upgrade, not
-      reinstall or conflict.
-- [ ] With the previous release installed, the "Update available" dialog appears and Download
-      opens the correct file for that platform.
+## 6. How a release is built and published
 
-## 6. Quick manual test of the check
+1. Bump `desktopVersionCode` (and `sostenutoMajorMinor` when the minor line changes) in
+   `desktopApp/build.gradle.kts`; update `packaging/aur/PKGBUILD` `pkgver` (and checksum when the
+   tag tarball exists); write `docs/releases/sostenuto-v<ver>.md`; follow the checklist in
+   section 7.
+2. Commit locally (`chore: release X.Y.Z` or the plan's release commit) and tag `v<version>`
+   locally. **The owner** pushes `main` and the tag to `origin`:
+   ```bash
+   git push origin main
+   git tag v0.1.0
+   git push origin v0.1.0
+   ```
+   Never force-push or move a published tag; ship a patch release instead.
+3. **The owner** creates and publishes the GitHub release for the tag, titled `Sostenuto 0.1.0`,
+   pastes the body from `docs/releases/sostenuto-v<ver>.md`, and ticks "latest".
+4. Publishing triggers `.github/workflows/desktop-release.yml` (it can also be started manually
+   with `workflow_dispatch` and a tag input). On `ubuntu-22.04` it checks out the tag, sets up
+   JDK 21 (Temurin), runs the JVM tests, builds the deb (`:desktopApp:packageDeb`) and the app
+   image (`:desktopApp:createDistributable`), wraps the app image into the AppImage with a pinned
+   `appimagetool` (SHA-256 verified), and uploads
+   `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage` to the release.
+5. Verify the workflow run succeeds and both assets are downloadable, then install them on Mint
+   and CachyOS to confirm the CI-built artifacts work (not only local builds).
+6. **AUR (owner, on CachyOS):** after the tag exists, download
+   `https://github.com/BrentTolentino/Sostenuto/archive/refs/tags/v<ver>.tar.gz`, run
+   `updpkgsums` in `packaging/aur/`, regenerate `makepkg --printsrcinfo > .SRCINFO`, validate with
+   `makepkg -si` and `namcap PKGBUILD` / `namcap sostenuto-*.pkg.tar.zst`, commit the updated
+   `PKGBUILD` + `.SRCINFO` to `main` (a post-release packaging commit; do not move the tag), and
+   submit to the AUR at `ssh://aur@aur.archlinux.org/sostenuto.git`. Never run `makepkg` as root.
 
-Run an old build with the version forced low, against the real latest release:
+## 7. Release checklist
+
+Before publishing, confirm each item on the built files, not just in the source:
+
+- [ ] Version is `sostenutoMajorMinor` + `desktopVersionCode` = `nativePackageVersion`; the tag is
+      `v<ver>` and matches; the app reports the same version (Settings/About, log, update checker).
+- [ ] `./gradlew :desktopApp:test :shared:jvmTest :sharedUi:jvmTest --console=plain -q` is green
+      (or remaining failures are documented pre-existing items).
+- [ ] `SostenutoBrandTest` and the grep audits pass; `LICENSE` is untouched; `NOTICE` keeps the
+      upstream sections and the Sostenuto notices.
+- [ ] **Linux Mint:** `.deb` installs with `sudo apt install ./Sostenuto-<ver>-linux-amd64.deb`,
+      launches from the menu and terminal with system decorations; the system mixer path plays;
+      the direct ALSA path is checked when a free `hw:` device exists; the Fidelity panel labels
+      both paths honestly; tray/close/restore, second-launch raise, fullscreen, MPRIS
+      (`playerctl`), and XDG folders work; uninstalling leaves user data.
+- [ ] **CachyOS:** the AppImage is executable and runs; the AUR `PKGBUILD` builds with
+      `makepkg -si` and launches from `/usr/bin/sostenuto`; Wayland placement/focus behavior is
+      noted; uninstall leaves user data.
+- [ ] **Both audio paths:** system mixer works out of the box and never claims bit-perfect;
+      direct `hw:` falls back honestly with a logged reason when the card is busy (EBUSY).
+- [ ] **Update check:** an installed build sees the new release as latest with no false prompt;
+      on Linux "Update now" opens the GitHub release page.
+- [ ] Release notes at `docs/releases/sostenuto-v<ver>.md` follow the Release Notes Standard.
+- [ ] Evidence is recorded in `docs/testing/linux-release-0.1.0.md` (or the matching release file).
+
+## 8. Quick manual test of the check
+
+Run a build with a version forced low against the real latest release:
 
 ```bash
-./gradlew :desktopApp:run -Pbitchord.version=0.1
+./gradlew :desktopApp:run -Pbitchord.version=0.0.1
 ```
 
-The dialog should appear. Run it with the current published version and it should not.
+The "Update available" dialog should appear and "Update now" should open the Sostenuto release
+page. Run it with the current published version and it should not.

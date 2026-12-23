@@ -152,3 +152,37 @@ Fonts, Lyrics Animation & Community Providers
     lrc.red, BiniLyrics (binimum), BetterLyrics (better-lyrics/better-lyrics),
     LyricsPlus (ibratabian17/YouLyPlus), SimpMusic (maxrave-dev/SimpMusic),
     Unison (unison.boidu.dev), LRCLIB (lrclib.net), KuGou, Megalobiz, Genius.
+
+================================================================================
+Sostenuto — GNU GPL-3.0 (Fork and Linux Desktop Modifications)
+================================================================================
+Source:    https://github.com/BrentTolentino/Sostenuto
+Copyright: Copyright (C) 2026 Brent Tolentino
+License:   GNU General Public License v3.0 (GPL-3.0)
+
+Sostenuto is an independent Linux desktop fork of Brio (the Windows desktop
+port of ReChord) for Linux Mint and CachyOS. Sostenuto's original modifications
+are maintained in 2026 by Brent Tolentino and are distributed under the same
+GNU GPL-3.0 license. The modifications include:
+  - Sostenuto branding, identity, and original Sostenuto icon artwork
+  - a Linux audio backend: direct ALSA playback through JNA libasound with a
+    system-mixer (PipeWire/PulseAudio) fallback, and Linux-honest fidelity
+    reporting
+  - Linux window, tray, single-instance, and XDG user-folder handling
+  - Linux packaging (deb, AppImage, AUR PKGBUILD) and Linux CI workflows
+  - an update checker pointed at Sostenuto's own releases
+  - Sostenuto-specific documentation and release notes
+
+The Brio, ReChord, and BitChord copyright notices and credits in this file and
+in the repository remain in force.
+
+================================================================================
+Modification Notice — GNU GPL-3.0 Section 5(a)
+================================================================================
+Sostenuto is a modified version forked from Brio
+(https://github.com/Dodzminic/Brio), which is itself a modified version of
+ReChord (https://github.com/dabestakoh/ReChord), forked from BitChord
+(https://github.com/kushagrasinghx/BitChord). All upstream notices above
+remain in force. The Sostenuto modifications are summarized in the Sostenuto
+section above; the complete Corresponding Source is available at
+https://github.com/BrentTolentino/Sostenuto under GNU GPL-3.0.

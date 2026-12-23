@@ -1,11 +1,11 @@
-# ReChord Agent Instructions
+# Sostenuto Agent Instructions
 
-> **This repo is Brio, the Windows desktop port.** Before anything else, read
-> [docs/HANDOFF.md](docs/HANDOFF.md): how to build and release Brio, the owner's rules, and what
-> is open. Desktop work happens in `:desktopApp` and `sharedUi`; the Android notes below are
-> background.
+> **This repo is Sostenuto, the Linux desktop fork of Brio (Linux Mint and CachyOS).** Before
+> anything else, read [docs/HANDOFF.md](docs/HANDOFF.md): how to build and release Sostenuto, the
+> owner's rules, and what is open. Desktop work happens in `:desktopApp` and `sharedUi`; the
+> Android notes below are upstream background unless a shared-module change touches them.
 
-Canonical standards: [RECHORD-STANDARDS.md](docs/RECHORD-STANDARDS.md) · Upstream syncs: [UPSTREAM-SYNC-POLICY.md](docs/UPSTREAM-SYNC-POLICY.md).
+Canonical standards: [CODING-STANDARDS.md](CODING-STANDARDS.md) · Setup: [SETUP.md](SETUP.md) · Desktop architecture: [DESKTOP.md](DESKTOP.md) · Upstream syncs: [UPSTREAM-SYNC-POLICY.md](docs/UPSTREAM-SYNC-POLICY.md).
 
 ## Architecture Map
 - **Modules:** `:shared` (KMP domain/network/Ktor), `:sharedUi` (Compose Multiplatform UI), `:app` (Phone/Tablet/DAP/Car, `dev`/`prod`), `:tv` (Android TV), `:wearos` (Wear OS), `native/` (C++ USB/FFmpeg), `backend/` (Go Listen Together), `web/` (TypeScript web app & extension).
@@ -13,11 +13,15 @@ Canonical standards: [RECHORD-STANDARDS.md](docs/RECHORD-STANDARDS.md) · Upstre
 - **Pattern:** `StateFlow` singleton holders/repositories + Jetpack Compose (Material 3) + Media3 `PlaybackService` (no Hilt/Koin, no Room, no XML screen layouts).
 
 ## Token-Safe Build & Verification Commands
-Run Gradle only via the `flash_lite` Build Scout using `--console=plain --quiet` (add `--offline` when deps are cached; combine independent tasks into one `./gradlew` call to reuse the warm Gradle/Kotlin daemon; on Windows PowerShell use `--build-cache --max-workers=2 "-Dorg.gradle.jvmargs=-Xmx4096m" "-Dkotlin.daemon.jvm.options=-Xmx4096m"` and quote any `-P` property containing a dot such as `"-Pbitchord.bundleWear=false"`):
+Run Gradle with `--console=plain --quiet` (add `--offline` when deps are cached; combine independent tasks into one `./gradlew` call to reuse the warm Gradle/Kotlin daemon; quote any `-P` property containing a dot such as `"-Pbitchord.bundleWear=false"`). On Linux Mint/CachyOS use the system JDK 21; in this dev container JDK 21 is installed user-locally at `/cc-home/.local/jdk-21.0.13.1+2` and, because the container has 4 GB RAM, Gradle needs `--max-workers=2 -Dorg.gradle.jvmargs="-Xmx2200m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8" -Pkotlin.compiler.execution.strategy=in-process` (the project default `-Xmx4096m` gets OOM-killed here). The Windows `flash_lite` Build Scout / PowerShell flags below are upstream background.
+- Linux desktop and shared JVM tests: `./gradlew :desktopApp:test :shared:jvmTest :sharedUi:jvmTest --console=plain -q`
+- Desktop tests only: `./gradlew :desktopApp:test --console=plain -q`
+- Targeted desktop test: `./gradlew :desktopApp:test --tests "com.music.bitchord.desktop.<ClassOrTest>" --console=plain -q`
+- Run from source: `./gradlew :desktopApp:run`
 - Shared JVM tests: `./gradlew :shared:jvmTest :sharedUi:jvmTest --console=plain --quiet`
-- Targeted unit test: `./gradlew :app:testDevDebugUnitTest --tests "com.music.bitchord.<ClassOrTest>" --console=plain --quiet`
-- Locale strings check: `./gradlew :app:testDevDebugUnitTest --tests "com.music.bitchord.LocaleStringsTest" --console=plain --quiet`
-- Phone / TV compile: `./gradlew :app:compileDevDebugKotlin --console=plain --quiet` and `./gradlew :tv:compileDevDebugKotlin --console=plain --quiet` (when shared/BuildConfig affects TV)
+- Targeted unit test (upstream Android): `./gradlew :app:testDevDebugUnitTest --tests "com.music.bitchord.<ClassOrTest>" --console=plain --quiet`
+- Locale strings check (upstream Android): `./gradlew :app:testDevDebugUnitTest --tests "com.music.bitchord.LocaleStringsTest" --console=plain --quiet`
+- Phone / TV compile (upstream Android): `./gradlew :app:compileDevDebugKotlin --console=plain --quiet` and `./gradlew :tv:compileDevDebugKotlin --console=plain --quiet` (when shared/BuildConfig affects TV)
 
 ## Working Rules
 - **Ask vs. Act:** A question is not a request to change anything. Never edit files, create/switch branches, or run modifying commands until the user explicitly says to code or proceed; answering clarifying questions or agreeing with part of a plan is NOT approval to start coding.
@@ -51,7 +55,9 @@ Follow [tiered-subagent-workflow](.agents/skills/tiered-subagent-workflow/SKILL.
 
 ## Documentation Map
 Every project doc is reachable from here. Read the scoped rule before editing a matching file.
-- **Standards & sync:** [README.md](README.md) · [NOTICE](NOTICE) · [RECHORD-STANDARDS.md](docs/RECHORD-STANDARDS.md) · [UPSTREAM-SYNC-POLICY.md](docs/UPSTREAM-SYNC-POLICY.md) (sync log, audit commands) · [CONTRIBUTING.md](CONTRIBUTING.md) · [MAINTAINERS.md](MAINTAINERS.md)
+- **Sostenuto docs:** [HANDOFF.md](docs/HANDOFF.md) (read first) · [README.md](README.md) · [NOTICE](NOTICE) · [CODING-STANDARDS.md](CODING-STANDARDS.md) · [SETUP.md](SETUP.md) · [DESKTOP.md](DESKTOP.md) · [docs/DESKTOP_RELEASES.md](docs/DESKTOP_RELEASES.md)
+- **Linux testing evidence:** [linux-baseline.md](docs/testing/linux-baseline.md) · [linux-audio.md](docs/testing/linux-audio.md) · [linux-desktop.md](docs/testing/linux-desktop.md) · [linux-packaging.md](docs/testing/linux-packaging.md) · [linux-release-0.1.0.md](docs/testing/linux-release-0.1.0.md)
+- **Standards & sync:** [RECHORD-STANDARDS.md](docs/RECHORD-STANDARDS.md) (upstream release-notes standard) · [UPSTREAM-SYNC-POLICY.md](docs/UPSTREAM-SYNC-POLICY.md) (sync log, audit commands) · [CONTRIBUTING.md](CONTRIBUTING.md) · [MAINTAINERS.md](MAINTAINERS.md)
 - **Design docs:** [PLAYBACK-ARCHITECTURE.md](docs/PLAYBACK-ARCHITECTURE.md) · [BITPERFECT-ROUTING.md](docs/BITPERFECT-ROUTING.md) · [LYRICS_TRANSLATION.md](docs/LYRICS_TRANSLATION.md) · [audio-fidelity-ui-optimization.md](docs/features/audio-fidelity-ui-optimization.md)
 - **Scoped rules (`.agents/rules/`):** [architecture-state](.agents/rules/architecture-state.md) · [audio-playback](.agents/rules/audio-playback.md) · [data-network](.agents/rules/data-network.md) · [go-backend](.agents/rules/go-backend.md) · [testing](.agents/rules/testing.md) · [ui-compose](.agents/rules/ui-compose.md)
 - **Workflows:** [neon-review](.agents/workflows/neon-review.md) (Gemini review before the first push) · [repo-health-check](.agents/workflows/repo-health-check.md) · [tiered-subagent-workflow](.agents/skills/tiered-subagent-workflow/SKILL.md)

@@ -1,91 +1,142 @@
-# Brio — handoff for the next machine or assistant
+# Sostenuto — handoff for the next machine or assistant
 
 Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a new chat.
 
-## What Brio is
+## What Sostenuto is
 
-- Brio is the Windows port of **ReChord** (Android), made with the permission of its author,
-  Marlon (@dabestakoh). It was called "ReChord PC" before. It is GPL-3.0, like ReChord and the
-  app ReChord comes from.
+- **Sostenuto** is a Linux desktop music player for **Linux Mint** and **CachyOS** (and other
+  x86_64 Linux desktops). It is forked from **Brio**, the Windows desktop port of **ReChord**
+  (Android), made with the permission of Brio's maintainer Dominic (@Dodzminic). ReChord itself
+  is a fork of **BitChord** by Kushagra Singh (@kushagrasinghx). Sostenuto, Brio, ReChord and
+  BitChord are all GPL-3.0; keep their credits and notices.
 - Code: Kotlin + Compose Multiplatform desktop, JDK 21. Desktop module is `:desktopApp`, package
-  `com.music.bitchord.desktop`. Shared player UI is in `sharedUi/`. A small C++ bridge for the
-  window and Windows audio (WASAPI shared mode only) is in `desktopApp/native/window/`.
-- Repo: `https://github.com/Dodzminic/Brio` (git remote name `fork`). Marlon's repo
-  `dabestakoh/ReChord` is remote `origin`: **read only, never push there**.
+  `com.music.bitchord.desktop` (internal package name kept from upstream for compatibility).
+  Shared domain/network code is `:shared`; shared player UI is `sharedUi/`. A small C++ analyser
+  lives under `desktopApp/native/`.
+- Repos and remotes:
+  - `origin` = `https://github.com/BrentTolentino/Sostenuto` (this fork).
+  - `upstream` = `https://github.com/Dodzminic/Brio` (**read only, never push**).
+  - Lineage only (not remotes): `dabestakoh/ReChord`, `kushagrasinghx/BitChord`.
 
-## Getting started on a new laptop
+## Getting started on Linux Mint and CachyOS
 
-1. Install JDK 21, Git, and Visual Studio Build Tools (C++), which the native bridge needs.
-2. `git clone https://github.com/Dodzminic/Brio.git` then
-   `git remote add origin https://github.com/dabestakoh/ReChord.git` (read only).
+1. Install JDK 21, Git, CMake, Ninja and g++ (the exact `apt`/`pacman` commands are in
+   [SETUP.md](../SETUP.md)).
+2. `git clone https://github.com/BrentTolentino/Sostenuto.git`, `cd Sostenuto`, then
+   `git remote add upstream https://github.com/Dodzminic/Brio.git` (read-only).
 3. Run from source: `./gradlew :desktopApp:run`
-4. Tests: `./gradlew :desktopApp:test --console=plain -q`
-5. Installer: `./gradlew :desktopApp:packageExe` (can take up to ~30 min), then `./gradlew --stop`.
-   Output: `desktopApp/build/compose/binaries/main/exe/Brio-X.Y.Z.exe`. Copy it to
-   `Brio-X.Y.Z-windows-x64-setup.exe` before uploading (the update checker looks for that ending).
+4. Tests: `./gradlew :desktopApp:test :shared:jvmTest :sharedUi:jvmTest --console=plain -q`
+5. Packaging:
+   - Linux Mint: `./gradlew :desktopApp:packageDeb` produces the `.deb`.
+   - Any distro / CachyOS: `./gradlew :desktopApp:createDistributable` then
+     `desktopApp/packaging/appimage.sh` produces the AppImage (CI builds both; see
+     `.github/workflows/desktop-release.yml`).
+   - CachyOS / Arch: `packaging/aur/PKGBUILD` (with `sostenuto.desktop` and `sostenuto.png`
+     beside it) builds with `makepkg -si` from a release tag. Never run `makepkg` as root.
+   - CI: `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests.
 
 ## Rules the owner set
 
-- Plain English in chat. Test on screen before committing. Fix the root cause, not the symptom.
-- No AI attribution in commits or PRs (no Co-Authored-By, no "Generated with").
-- Never mention the upstream app's name ("BitChord") in branch names, commit messages or PR titles.
-- Never create GitHub repos named ReChord or ReChord-PC. Never push to `origin`.
-- Merge to main only when the owner says so, by fast-forward. The owner publishes GitHub releases
-  themself; assistants only push main and the tag.
-- Never read, store or log passwords; keep cookies and tokens out of logs; store sessions with
-  Windows' own protection (DPAPI). Don't bypass Facebook/Google/Spotify security checks.
-- Never show "bit-perfect" unless it really is (shared mode never is). Never touch the user's music files.
-- Settings live in the registry: `HKCU\Software\JavaSoft\Prefs\com.music.rechord.desktop`
-  (long values are split as `name.0`, `name.1`…). When testing changes a setting, put back only
-  that one setting afterwards, never a whole backup. Never print secret values (cookies, addon keys).
-- Add no new popups or screen wording unless asked.
+- Plain English in chat. The owner knows general IT terms, not Kotlin or Jetpack/Compose.
+- Test on screen before committing. Passing tests do not prove hardware or on-screen behaviour;
+  say honestly what was not checked. On Linux Mint and CachyOS this means actually launching the
+  app and checking the window, tray, audio and fidelity screens.
+- Fix the root cause, not the symptom. Every failure path must recover or fall back safely; when
+  unsure, take the safe default.
+- Add no popups or screen wording unless asked. Keep wording positive unless something is really
+  wrong.
+- No AI attribution in commits or PRs (no `Co-Authored-By`, no "Generated with" line).
+- Never mention the upstream app's name ("BitChord") in branch names, commit messages or PR
+  titles. Upstream credits belong only in `README.md`, `NOTICE`,
+  `docs/UPSTREAM-SYNC-POLICY.md`, and the About credits.
+- Never push to `upstream`. The owner pushes `main` and tags to `origin`, publishes GitHub
+  releases, and submits the AUR package. Assistants commit locally and report.
+- Ask before creating or switching branches. Merge to `main` only when the owner says so, by
+  fast-forward.
+- Never read, store or log passwords; keep cookies and tokens out of logs; on Linux sign-in
+  sessions live in the OS Secret Service. Don't bypass Facebook/Google/Spotify security checks.
+  Never print secret values (cookies, addon keys).
+- Never show "bit-perfect" unless it really is: direct exact ALSA transport, no DSP, volume at
+  100%, and a known PCM format. The system mixer is never bit-perfect. Never touch the user's
+  music files.
+- When testing changes a setting, put back only that one setting afterwards, never a whole backup.
+- Evidence first: check logs, code or device output before naming a cause, and mark anything
+  unproven.
+
+## Linux paths and integration
+
+- Log: `~/.local/state/sostenuto/desktop.log` (`$XDG_STATE_HOME/sostenuto`)
+- Preferences: `~/.java/.userPrefs/com/sostenuto/desktop` (Java Preferences node
+  `com.sostenuto.desktop`)
+- Downloads: the XDG music folder (default `~/Music`) + `/Sostenuto`
+- Sessions: OS Secret Service (keyring), keyed under `application = "sostenuto"`
+- Tray: StatusNotifierItem over D-Bus (no tray icon where no watcher exists; close falls back to
+  minimize/exit)
+- MPRIS: bus name `org.mpris.MediaPlayer2.sostenuto`, desktop entry `sostenuto`
+- Supported architecture: x86_64 only in 0.1.0
+- Sostenuto reads and writes only its own prefs/log/keyring namespace; it never migrates or
+  touches Brio/ReChord data.
 
 ## How a release works
 
-1. Bump `desktopVersionCode` in `desktopApp/build.gradle.kts` (version is `1.22.<code>`;
-   `brioMajorMinor = "1.22"`).
-2. Commit "Brio 1.22.N", fast-forward main, tag `v1.22.N`, `git push fork main` and
-   `git push fork v1.22.N`.
-3. Build the installer (above). The owner creates the GitHub release from the tag, attaches
-   `Brio-1.22.N-windows-x64-setup.exe`, ticks "latest". Older Brio builds then offer "Update now".
-4. Known harmless failure: the "Desktop release" GitHub Action fails after publishing because it
-   expects an installer named `ReChord-…`. Not fixed yet (small fix in
-   `.github/workflows/desktop-release.yml`).
+1. Bump the version in `desktopApp/build.gradle.kts`: `sostenutoMajorMinor` (for example `"0.1"`)
+   and `desktopVersionCode`; the package version is `major.minor.code` (first release `0.1.0`).
+   The `-Pbitchord.version=X.Y.Z` override and `bitchord.version` runtime property are internal
+   names kept from upstream.
+2. Commit, tag `vX.Y.Z`, and the owner pushes `main` and the tag to `origin`.
+3. The owner publishes a GitHub release for the tag with the body from
+   `docs/releases/sostenuto-v<ver>.md`. Publishing triggers
+   `.github/workflows/desktop-release.yml`, which builds and attaches
+   `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage`.
+4. AUR (owner, on CachyOS): from the real tag tarball run `updpkgsums` and
+   `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`, validate with `makepkg -si`, then
+   submit the `sostenuto` package to the AUR.
 
-## Where things stand (16 Dec 2026)
+## Where things stand (23 Dec 2026)
 
-- **Latest tag: v1.22.3**, pushed, installer built. Releases 1.22.2 and 1.22.3 may still need
-  publishing on GitHub by the owner; 1.22.3 includes everything in 1.22.2.
-- 1.22.1: Spotify sign-in fix, full screen (F11/Esc), audio pipeline "Bit-perfect" verdict with
-  reasons, USB/Bluetooth DAC detection, window size and place remembered.
-- 1.22.2: seek line grab area wider; Brio no longer saves default sources over the user's list;
-  step-by-step log of quality upgrades.
-- 1.22.3: in Poster and Pulse styles the curved seek line takes the drag from the press (a drag
-  that started downward used to close the player); a lossless upgrade is only swapped in if it
-  fills an 8-second buffer within 8 seconds, otherwise the playing copy stays and the player says
-  the connection is too slow.
+- Sostenuto is a fresh fork based on Brio v1.22.3 (base commit `4565d173`). The Linux port is in
+  progress; **no Sostenuto release has been published yet**. The approved construction plan lives
+  at `plans/sostenuto-linux-port.md` in the working folder (untracked, not committed).
+- Order of work: documentation charter → Linux baseline and CI check → Sostenuto rebrand and
+  identity → Linux audio backend → honest Linux fidelity → Linux window/tray/XDG → packaging,
+  AUR and CI → upstream-sync policy and doc reconciliation → 0.1.0 release audit.
+- Known limits to document as they land:
+  - A direct `hw:` ALSA device may return EBUSY when PipeWire/PulseAudio holds the card;
+    Sostenuto falls back to the system mixer and labels it honestly. No native PipeWire client
+    ships in 0.1.0.
+  - Wayland window placement/focus is best-effort (the compositor may refuse to raise).
+  - Desktop notifications are a no-op on Linux in 0.1.0.
+  - x86_64 only.
 
-## Open items
+## Upstream sync
 
-- **Lossless Bridge on slow connections**: the 1.22.3 check is not yet tested with a real
-  Lossless Bridge addon (it was removed from the owner's settings by the bug fixed in 1.22.2 and
-  must be added again in Settings → Add a source; it ran locally at 127.0.0.1). Next step: play a
-  song that upgrades to FLAC and read `~/.local/state/rechord/desktop.log` for lines starting
-  `cue 1:` / `cue 2:` and `arrives slower than it plays`.
-- **What emptied the saved source list** is not proven (only that Brio then saved defaults over
-  it; that path is now closed).
-- **Virtual DAC feature** (planned, not started): see `docs/brio-virtual-dac-plan.md`. Five
-  original-design devices inspired by well-known DACs (no real brand names or logos), real knobs
-  and switches driving Brio's EQ, and a Home row with "None" first, then the devices.
-- Release notes of each version: `docs/releases/`.
+See [docs/UPSTREAM-SYNC-POLICY.md](UPSTREAM-SYNC-POLICY.md). Check upstream Brio before each
+Sostenuto release; `upstream` is read-only; never push there.
 
 ## Useful places in the code
 
+- Audio sink and backends: `desktopApp/src/main/kotlin/com/music/bitchord/desktop/DesktopAudioSink.kt`,
+  `DesktopAudioDevices.kt`, `DesktopLinuxAudioWatcher.kt`; the Linux port adds
+  `DesktopLinuxAudio.kt` (JNA libasound binding, device parsing, PCM clock) and
+  `DesktopPcmConverter.kt` (float → PCM 16 / float bytes).
+- Pipeline, fidelity and honesty rules: `DesktopAudioPipeline.kt`, `DesktopAudioFidelity.kt`,
+  `DesktopAudioPipelineUi.kt`, wired from `DesktopAudioEngine.kt` (`pipeline()`, minimal wiring).
 - Playback engine and quality upgrades: `DesktopAudioEngine.kt` (`swapStream`, `cueAtPlayhead`).
-- Decode buffer: `DesktopDecodeAhead.kt`. Sources and racing: `DesktopSourceRegistry.kt`,
-  `DesktopAddon.kt`, saved list in `DesktopPersistence.sourceConfigs()`.
-- Player styles: `DesktopNowPlayingStyle.kt`; Poster/Pulse layout and curved seek line:
-  `sharedUi/.../ui/player/AlternateNowPlaying.kt` (`seekArtwork`).
-- Pipeline panel: `DesktopAudioPipeline.kt`, `DesktopAudioPipelineUi.kt`.
-- Update checker: `DesktopUpdateChecker.kt` (reads GitHub releases of Dodzminic/Brio).
-- Log file: `~/.local/state/rechord/desktop.log`.
+  Decode buffer: `DesktopDecodeAhead.kt`. Sources and racing: `DesktopSourceRegistry.kt`,
+  `DesktopAddon.kt`.
+- Window, tray, single instance, XDG folders: `Main.kt`, `DesktopApp.kt`,
+  `DesktopWindowVisibility.kt`, `DesktopStatusNotifier.kt`, `DesktopAwtTray.kt`,
+  `DesktopXdgDirs.kt`; identity constants in `DesktopIdentity.kt`.
+- MPRIS: `DesktopMpris.kt`. Update checker and dialog: `DesktopUpdateChecker.kt`,
+  `DesktopUpdateDialog.kt`.
+- Settings/data home: `DesktopDataHome.kt` (prefs node `com.sostenuto.desktop`, state folder
+  `sostenuto`).
+- Branding assets and generator: `tools/branding/render-icons.mjs`,
+  `docs/branding/sostenuto-icon.svg`, `desktopApp/src/main/composeResources/drawable/`
+  (`logo.png`, `tray_icon.png`, `wordmark.png`), `desktopApp/packaging/icons/`,
+  `sharedUi/src/commonMain/composeResources/drawable/ic_logo.xml`.
+- Packaging and CI: `desktopApp/build.gradle.kts` (`nativeDistributions`),
+  `desktopApp/packaging/appimage.sh`, `packaging/aur/PKGBUILD`,
+  `.github/workflows/desktop-check.yml`, `.github/workflows/desktop-release.yml`.
+- Evidence from testing on Mint and CachyOS: `docs/testing/linux-baseline.md`,
+  `linux-audio.md`, `linux-desktop.md`, `linux-packaging.md`, `linux-release-0.1.0.md`.
