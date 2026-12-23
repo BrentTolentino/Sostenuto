@@ -11,7 +11,7 @@ internal object DesktopTrackLog {
 
     private val clock = DateTimeFormatter.ofPattern("HH:mm:ss")
 
-    /** `$XDG_STATE_HOME/rechord/desktop.log`, or the usual default under $HOME. */
+    /** `$XDG_STATE_HOME/sostenuto/desktop.log`, or the usual default under $HOME. */
     private val file: Path? by lazy {
         runCatching {
             val state = System.getenv("XDG_STATE_HOME")?.takeIf { it.isNotBlank() }
@@ -24,7 +24,7 @@ internal object DesktopTrackLog {
 
     fun log(line: String) {
         val stamped = "${LocalTime.now().format(clock)}  $line"
-        println("BitChord: $stamped")
+        println("Sostenuto: $stamped")
         val target = file ?: return
         runCatching {
             Files.writeString(

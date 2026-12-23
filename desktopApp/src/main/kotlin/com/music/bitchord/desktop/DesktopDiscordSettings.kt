@@ -92,7 +92,7 @@ internal object DesktopDiscordSettings {
         Choice("auto", "Auto", "Apple Music, then Deezer"),
         Choice("apple", "Apple Music", "Apple Music only"),
         Choice("deezer", "Deezer", "Deezer only"),
-        Choice("off", "Off", "Show Brio's icon for local files"),
+        Choice("off", "Off", "Show Sostenuto's icon for local files"),
     )
 
     fun artworkSourceLabel(id: String) = artworkSources.firstOrNull { it.id == id }?.label ?: id
@@ -105,8 +105,8 @@ internal object DesktopDiscordSettings {
     fun activityVerb(id: String) = activities.firstOrNull { it.id == id }?.detail ?: "Listening to"
 
     const val DEFAULT_BUTTON_1 = "Listen on YouTube Music"
-    const val DEFAULT_BUTTON_2 = "Visit Brio"
-    const val APP_NAME = "Brio"
+    const val DEFAULT_BUTTON_2 = "Visit Sostenuto"
+    const val APP_NAME = DesktopIdentity.APP_NAME
 
     private const val KEY_USE_DETAILS = "discord_use_details"
     private const val KEY_ADVANCED = "discord_advanced_mode"

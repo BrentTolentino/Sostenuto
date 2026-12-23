@@ -8,7 +8,7 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /**
- * Writes down why Brio fell over, so a report from a listener ("it crashed when…") comes with a
+ * Writes down why Sostenuto fell over, so a report from a listener ("it crashed when…") comes with a
  * cause instead of a guess. Each crash is its own file beside desktop.log; nothing leaves the PC.
  */
 internal object DesktopCrashReport {
@@ -39,7 +39,7 @@ internal object DesktopCrashReport {
         Files.writeString(
             file,
             buildString {
-                appendLine("Brio ${System.getProperty("jpackage.app-version") ?: "dev"} crashed on thread $where")
+                appendLine("${DesktopIdentity.APP_NAME} ${System.getProperty("jpackage.app-version") ?: "dev"} crashed on thread $where")
                 appendLine("${System.getProperty("os.name")} ${System.getProperty("os.version")}, Java ${System.getProperty("java.version")}")
                 appendLine()
                 append(trace)

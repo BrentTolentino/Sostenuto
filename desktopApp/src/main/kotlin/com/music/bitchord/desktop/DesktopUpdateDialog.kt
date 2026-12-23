@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
 /**
- * "A new version is out": what changed, then Update now (download, close ReChord, start the
+ * "A new version is out": what changed, then Update now (download, close Sostenuto, start the
  * installer, so no file is in use while it updates), Later (asks again next launch) or Skip this
  * version (quiet until a newer one). Without an installer it can run, Update now opens the release
  * page instead.
@@ -85,7 +85,7 @@ internal fun DesktopUpdateDialog(
         text = {
             Column(Modifier.fillMaxWidth()) {
                 Text(
-                    "Brio ${update.version} is out. You have ${DesktopUpdateChecker.currentVersion}.",
+                    "${DesktopIdentity.APP_NAME} ${update.version} is out. You have ${DesktopUpdateChecker.currentVersion}.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 val notes = update.notes?.let(DesktopUpdateChecker::readableNotes).orEmpty()
@@ -111,7 +111,7 @@ internal fun DesktopUpdateDialog(
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "Downloading" + (progress?.let { " ${(it * 100).toInt()}%" } ?: "…") +
-                            " Brio will close and the installer will open.",
+                            " ${DesktopIdentity.APP_NAME} will close and the installer will open.",
                         color = DesktopSecondary,
                         style = MaterialTheme.typography.bodySmall,
                     )

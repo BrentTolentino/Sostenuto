@@ -2633,7 +2633,7 @@ fun BitChordDesktopApp() {
         // The logo travels to the tray as pixels: a themed icon name would be whatever the user's
         // theme draws for a generic music player.
         // Windows gets a glyph drawn for the taskbar's 16 px, in the taskbar's own contrast.
-        // The Brio logo carries its own white outline, so it reads on light and dark taskbars alike.
+        // The Sostenuto logo carries its own dark rounded-square field, so it reads on light and dark taskbars alike.
         val trayArt = if (DesktopPlatform.isWindows) "drawable/tray_icon.png" else "drawable/logo.png"
         runCatching { Res.readBytes(trayArt) }.onSuccess(tray::setIcon)
     }
@@ -4945,11 +4945,11 @@ private fun DesktopSidebar(
         Column(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
         ) {
-            // Brio's wordmark, centered at the head of the sidebar; a click goes home, as an app's logo does.
+            // Sostenuto's wordmark, centered at the head of the sidebar; a click goes home, as an app's logo does.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Image(
                     painter = painterResource(Res.drawable.wordmark),
-                    contentDescription = "Brio",
+                    contentDescription = "Sostenuto",
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
@@ -5088,7 +5088,7 @@ private fun DesktopSidebarItem(
     /** A playlist row: its cover and a second line, Spotify's library way, in place of the icon. */
     artwork: String? = null,
     subtitle: String? = null,
-    /** Liked Music: Brio's pink square with a heart instead of a cover. */
+    /** Liked Music: Sostenuto's pink square with a heart instead of a cover. */
     liked: Boolean = false,
     onClick: () -> Unit,
 ) {
@@ -6814,7 +6814,7 @@ private fun DesktopSettingsScreen(
                             "${glassCorners.roundToInt()} dp",
                             range = 6f..42f,
                         ) { DesktopAppearanceSettings.previewGlass(corners = it) }
-                        if (settingsRowVisible("Reset glass", "Back to Brio's defaults")) {
+                        if (settingsRowVisible("Reset glass", "Back to Sostenuto's defaults")) {
                             TextButton(onClick = DesktopAppearanceSettings::resetGlass) { Text("Reset glass to default") }
                         }
                     }
@@ -6975,7 +6975,7 @@ private fun DesktopSettingsScreen(
                         DesktopStrings["d_tray_icon", "Tray icon"],
                         DesktopStrings[
                             "d_show_bitchord_in_the_system_tray_with_playback_controls",
-                            "Show BitChord in the system tray, with playback controls",
+                            "Show Sostenuto in the system tray, with playback controls",
                         ],
                         trayIconEnabled,
                         onTrayIconChange,
@@ -7176,37 +7176,43 @@ private fun DesktopSettingsScreen(
 }
 
 /**
- * The line at the foot of the settings sheet: Brio's own links (bugs come here, not to ReChord), a
- * quiet support link, and the credit its maintainers asked for.
+ * The line at the foot of the settings sheet: Sostenuto's own links (bugs come here, not to Brio), a
+ * quiet support link, and the credits of the projects it is forked from.
  */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("bitchord.version") ?: "1.21.1" }
+    val version = remember { System.getProperty("bitchord.version") ?: "0.1.0" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
     Image(
         painter = painterResource(Res.drawable.logo),
-        contentDescription = "Brio",
+        contentDescription = "Sostenuto",
         modifier = Modifier.padding(top = 28.dp).size(48.dp),
     )
     Text(
         text = buildAnnotatedString {
-            append("brio $version  ")
-            withLink(LinkAnnotation.Url(BRIO_REPO_URL, linkStyles)) { append("GitHub") }
+            append("sostenuto $version  ")
+            withLink(LinkAnnotation.Url(SOSTENUTO_REPO_URL, linkStyles)) { append("GitHub") }
             append("  ")
-            withLink(LinkAnnotation.Url("$BRIO_REPO_URL/issues", linkStyles)) { append("Report a bug") }
+            withLink(LinkAnnotation.Url("$SOSTENUTO_REPO_URL/issues", linkStyles)) { append("Report a bug") }
             append("  ")
             withLink(LinkAnnotation.Url("https://buymeacoffee.com/arcangelesk", linkStyles)) { append("Buy me a coffee") }
             append("  ")
             withLink(LinkAnnotation.Clickable("licenses", linkStyles) { onLicenses() }) { append("Licenses") }
-            append("\nThe PC version of ")
-            withLink(LinkAnnotation.Url("https://github.com/dabestakoh/ReChord", linkStyles)) { append("ReChord") }
-            append(", a fork of ReChord, itself a fork of ")
-            withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx/BitChord", linkStyles)) { append("BitChord") }
-            append(". Maintained independently by ")
+            append("\nA Linux desktop fork of ")
+            withLink(LinkAnnotation.Url("https://github.com/Dodzminic/Brio", linkStyles)) { append("Brio") }
+            append(" by ")
             withLink(LinkAnnotation.Url("https://github.com/Dodzminic", linkStyles)) { append("Dodzminic") }
+            append(", itself a fork of ")
+            withLink(LinkAnnotation.Url("https://github.com/dabestakoh/ReChord", linkStyles)) { append("ReChord") }
+            append(" by ")
+            withLink(LinkAnnotation.Url("https://github.com/dabestakoh", linkStyles)) { append("dabestakoh") }
+            append(", which forked ")
+            withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx/BitChord", linkStyles)) { append("BitChord") }
+            append(" by ")
+            withLink(LinkAnnotation.Url("https://github.com/kushagrasinghx", linkStyles)) { append("kushagrasinghx") }
             append(".\n~YouTube Music Backend")
         },
         style = MaterialTheme.typography.labelSmall,
@@ -7217,8 +7223,8 @@ private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
     }
 }
 
-/** Where Brio lives; bug reports go here rather than to ReChord. */
-private const val BRIO_REPO_URL = "https://github.com/Dodzminic/Brio"
+/** Where Sostenuto lives; bug reports go here rather than to Brio. */
+private const val SOSTENUTO_REPO_URL = DesktopIdentity.REPO_URL
 
 /** Everything this build is assembled from, and the terms each part came under. A page of Settings. */
 @Composable
@@ -7231,7 +7237,7 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
         )
         Text(
-            DesktopStrings["d_bitchord_is_free_software_and_so_is_everything_it_is_bui", "Brio is free software, and so is everything it is built on."],
+            DesktopStrings["d_bitchord_is_free_software_and_so_is_everything_it_is_bui", "Sostenuto is free software, and so is everything it is built on."],
             color = DesktopSecondary,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -7443,7 +7449,7 @@ private fun DesktopSourceEditorDialog(
                 Text(
                     DesktopStrings[
                         "d_an_addon_server",
-                        "An addon server — BitChord asks it over plain HTTP and runs no code from it. " +
+                        "An addon server — Sostenuto asks it over plain HTTP and runs no code from it. " +
                             "A compatible module index also works and is stored as one.",
                     ],
                     color = DesktopSecondary,
@@ -8604,7 +8610,7 @@ private fun DesktopMiniPlayerSettings() {
     val style by DesktopMiniPlayer.style.collectAsState()
     SettingsToggle(
         DesktopStrings["d_mini_player", "Mini player"],
-        DesktopStrings["d_mini_player_subtitle", "Closing or minimizing Brio while music plays leaves a small player on top"],
+        DesktopStrings["d_mini_player_subtitle", "Closing or minimizing Sostenuto while music plays leaves a small player on top"],
         enabled,
         DesktopMiniPlayer::setEnabled,
     )
@@ -8815,7 +8821,7 @@ private fun formatCollectionDuration(totalSeconds: Long): String {
 
 private fun formatSleepTimer(ms: Long): String = formatTime(ms)
 
-/** "Keep playing or quit?", asked the first time the window is closed while ReChord could stay. */
+/** "Keep playing or quit?", asked the first time the window is closed while Sostenuto could stay. */
 @Composable
 private fun DesktopClosePrompt() {
     val asking by DesktopWindowVisibility.closePrompt.collectAsState()
@@ -8832,7 +8838,7 @@ private fun DesktopClosePrompt() {
                 Text(
                     DesktopStrings[
                         "d_close_prompt_body",
-                        "Brio can keep playing after the window closes, in the mini player and the tray icon " +
+                        "Sostenuto can keep playing after the window closes, in the mini player and the tray icon " +
                             "by the clock. Or quit to stop the music.",
                     ],
                 )

@@ -12,7 +12,7 @@ import androidx.lifecycle.LifecycleRegistry
  *
  * Compose's own desktop lifecycle drops out of RESUMED whenever another window takes focus, and
  * the player reads that as "off screen" (see `rememberIsForeground`): the vinyl stopped and the
- * lyrics slowed whenever the listener clicked into another app, ReChord in full view beside it or
+ * lyrics slowed whenever the listener clicked into another app, Sostenuto in full view beside it or
  * on a second monitor. Here only being minimized or hidden takes it off screen.
  */
 @Composable

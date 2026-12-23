@@ -47,8 +47,6 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.painterResource
 
 fun main() {
-    // First: later code opens ReChord's own settings, which this fills from the shared ones once.
-    DesktopDataHome.migrateLegacyPreferences()
     DesktopCrashReport.install()
     // Launched again while running: the running one comes forward instead.
     if (!DesktopSingleInstance.claim()) exitProcess(0)
@@ -143,18 +141,18 @@ private fun desktopMain() = application {
             DesktopMacFrame.updateCornerRadius(maximized)
         }
     }
-    // An error inside the window would otherwise close Brio with nothing on screen and nothing on
-    // disk; this writes it down and says where, then closes.
+    // An error inside the window would otherwise close Sostenuto with nothing on screen and nothing
+    // on disk; this writes it down and says where, then closes.
     CompositionLocalProvider(
         LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { window ->
             WindowExceptionHandler { error ->
                 val file = DesktopCrashReport.write(error, "window")
                 javax.swing.JOptionPane.showMessageDialog(
                     window,
-                    "Brio ran into a problem and has to close.\n\n" +
+                    "${DesktopIdentity.APP_NAME} ran into a problem and has to close.\n\n" +
                         (file?.let { "The details were saved to:\n$it\n\nPlease send this file with your report." }
                             ?: "${error::class.simpleName}: ${error.message}"),
-                    "Brio",
+                    DesktopIdentity.APP_NAME,
                     javax.swing.JOptionPane.ERROR_MESSAGE,
                 )
                 exitProcess(1)
@@ -164,7 +162,7 @@ private fun desktopMain() = application {
     Window(
         onCloseRequest = { if (DesktopWindowVisibility.onCloseRequest()) exitApplication() },
         visible = visible,
-        title = "Brio",
+        title = DesktopIdentity.APP_NAME,
         icon = painterResource(Res.drawable.logo),
         state = state,
         // No system title bar on Windows, where the application draws its own instead — see
@@ -226,7 +224,7 @@ private fun desktopMain() = application {
                 openingSize.width.value.roundToInt().coerceAtMost(usable.width),
                 openingSize.height.value.roundToInt().coerceAtMost(usable.height),
             )
-            val nativeFrame = DesktopPlatform.isWindows && DesktopWindowsFrame.install("Brio")
+            val nativeFrame = DesktopPlatform.isWindows && DesktopWindowsFrame.install(DesktopIdentity.APP_NAME)
             if (remembered?.maximized != false && !DesktopWindowMode.maximized.value) {
                 if (!DesktopWindowsFrame.toggleMaximize()) DesktopWindowMode.toggleMaximized()
             }

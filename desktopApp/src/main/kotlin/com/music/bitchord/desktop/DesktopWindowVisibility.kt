@@ -83,7 +83,7 @@ internal object DesktopWindowVisibility {
      * @return true when the caller should end the application; false when the
      */
     fun onCloseRequest(): Boolean {
-        // The tray, or the mini player while music plays, can keep ReChord going once the window is gone.
+        // The tray, or the mini player while music plays, can keep Sostenuto going once the window is gone.
         val canStay = keepRunningWhenClosed || DesktopMiniPlayer.takesOverOnClose()
         if (!canStay) return true
         when (closeAction.value) {
@@ -120,7 +120,7 @@ internal object DesktopWindowVisibility {
         if (keepPlaying) putAway() else quit()
     }
 
-    /** Ends ReChord; set by the app to shut its audio down first. */
+    /** Ends Sostenuto; set by the app to shut its audio down first. */
     var quit: () -> Unit = { kotlin.system.exitProcess(0) }
 
     private const val CLOSE_ACTION_KEY = "close_action"

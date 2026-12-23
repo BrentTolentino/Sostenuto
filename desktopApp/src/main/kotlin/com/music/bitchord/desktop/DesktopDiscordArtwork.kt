@@ -64,7 +64,7 @@ internal object DesktopDiscordArtwork {
 
     private fun get(url: String): String? {
         val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(6))
-            .header("User-Agent", "Brio").GET().build()
+            .header("User-Agent", DesktopIdentity.UA_PREFIX).GET().build()
         val response = http.send(request, HttpResponse.BodyHandlers.ofString())
         return response.body().takeIf { response.statusCode() == 200 }
     }

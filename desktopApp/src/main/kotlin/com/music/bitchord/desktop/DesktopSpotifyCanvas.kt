@@ -337,7 +337,7 @@ internal object DesktopSpotifyToken {
 
     /**
      * The listener's `sp_dc` cookie. Nothing here works without it. Kept sealed with Windows' Data
-     * Protection where it is available; a copy saved in the clear by an older Brio is sealed on read.
+     * Protection where it is available; a copy saved in the clear by an older build is sealed on read.
      */
     fun cookie(): String {
         val store = DesktopPersistence()

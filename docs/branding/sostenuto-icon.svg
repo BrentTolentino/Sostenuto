@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Sostenuto">
+  <title>Sostenuto</title>
+  <desc>Original Sostenuto mark: a deep indigo rounded square with a warm amber continuous-stroke S ending in a note-head dot. Geometry mirrors tools/branding/render-icons.mjs.</desc>
+  <rect x="24" y="24" width="208" height="208" rx="48" fill="#1B1F3A"/>
+  <path
+    d="M 180 86 C 175 73 155 66 130 66 C 105 66 82 78 82 96 C 82 116 104 124 132 127 C 160 130 182 140 182 158 C 182 180 158 186 130 186 C 106 186 90 184 80 176"
+    fill="none"
+    stroke="#F2A93B"
+    stroke-width="40"
+    stroke-linecap="round"
+    stroke-linejoin="round"/>
+  <circle cx="80" cy="176" r="27" fill="#F2A93B"/>
+</svg>

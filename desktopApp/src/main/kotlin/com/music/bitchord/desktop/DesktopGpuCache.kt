@@ -9,7 +9,7 @@ import java.awt.Window
  *
  * Every picture drawn is uploaded as a texture and kept until the cache is full. A playing video
  * uploads a new one per frame, so the cache filled with frames nobody would draw again, and on a
- * PC whose graphics share main memory that was a quarter of a gigabyte of Brio's RAM. Measured
+ * PC whose graphics share main memory that was a quarter of a gigabyte of the app's RAM. Measured
  * with a music video in the full player: 1,337 MB with the default, 951 MB at 64 MB.
  *
  * Compose offers no setting for this, so the window's Skia context is reached by name.

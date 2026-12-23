@@ -219,7 +219,7 @@ internal object DesktopAudioFidelity {
             btOnlyModification -> "Bluetooth Wireless"
             deductions.isNotEmpty() -> "Modified"
             verified -> verifiedPathLabel
-            // Matches the Now Playing line: direct only on a transport of ReChord's own.
+            // Matches the Now Playing line: direct only on a transport of Sostenuto's own.
             inputs.routeKind == RouteKind.USB ->
                 if (inputs.verifiedTransportActive) LABEL_DIRECT_USB else LABEL_USB_AUDIO
             inputs.directPlaybackActual -> "Direct Output"

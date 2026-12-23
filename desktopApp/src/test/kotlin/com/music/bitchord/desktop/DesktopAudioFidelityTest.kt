@@ -252,7 +252,7 @@ class DesktopAudioPipelineFidelityTest {
         assertEquals(
             listOf(
                 "Windows mixes the audio (shared mode)",
-                "Brio's volume is at 60%",
+                "Sostenuto's volume is at 60%",
                 "Windows resamples 48.0 kHz → 44.1 kHz",
                 "Windows converts it to 16-bit for the device",
                 "Equalizer is on",

@@ -134,7 +134,7 @@ object DesktopLyricsClient {
 
 
 /**
- * What the listener told Brio about one song's lyrics, kept across launches: the providers whose
+ * What the listener told Sostenuto about one song's lyrics, kept across launches: the providers whose
  * answer was wrong for it, and the provider they picked instead.
  *
  * Keyed by a hash of the song's id, since a local file's id is its whole path and preference keys

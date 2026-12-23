@@ -32,7 +32,7 @@ internal object DesktopSpotifyWebToken {
     }
 
     private const val TIMEOUT_MS = 25_000L
-    private const val BRIDGE = "brioSpotifyToken"
+    private const val BRIDGE = "sostenutoSpotifyToken"
     private const val SPOTIFY_URL = "https://open.spotify.com/"
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -60,7 +60,7 @@ internal object DesktopSpotifyWebToken {
     /** One hidden page; every method runs on the JavaFX thread. */
     private class Page(private val cookie: String, private val result: CompletableFuture<Outcome>) {
         private val engine = WebEngine()
-        private val storage = Files.createTempDirectory("brio-spotify-")
+        private val storage = Files.createTempDirectory("sostenuto-spotify-")
         // Held here because JavaFX keeps only a weak reference to an object handed to the page.
         private val bridge = TokenBridge(::onPayload)
         var sawAnonymous = false
@@ -71,7 +71,7 @@ internal object DesktopSpotifyWebToken {
             override fun handle(now: Long) {
                 runCatching {
                     if (engine.executeScript("location.host") != "open.spotify.com") return
-                    if (engine.executeScript("!!window.__brioTokenHook") == true) return
+                    if (engine.executeScript("!!window.__sostenutoTokenHook") == true) return
                     (engine.executeScript("window") as JSObject).setMember(BRIDGE, bridge)
                     engine.executeScript(HOOK_SCRIPT)
                 }
@@ -93,7 +93,7 @@ internal object DesktopSpotifyWebToken {
         fun close() {
             hook.stop()
             engine.load(null)
-            // The session lives in Brio's own store; the shared page cookie jar must not keep it.
+            // The session lives in Sostenuto's own store; the shared page cookie jar must not keep it.
             setCookie("sp_dc=; Domain=.spotify.com; Path=/; Secure; HttpOnly; Max-Age=0")
             if (!storage.toFile().deleteRecursively()) {
                 Runtime.getRuntime().addShutdownHook(Thread { storage.toFile().deleteRecursively() })
@@ -137,8 +137,8 @@ internal object DesktopSpotifyWebToken {
 
     private val HOOK_SCRIPT = """
         (function () {
-          if (window.__brioTokenHook) return;
-          window.__brioTokenHook = true;
+          if (window.__sostenutoTokenHook) return;
+          window.__sostenutoTokenHook = true;
           var report = function (body) { try { $BRIDGE.onTokenPayload(body); } catch (e) {} };
           var isToken = function (u) { try { return String(u).indexOf('/api/token') !== -1; } catch (e) { return false; } };
           var origFetch = window.fetch;
@@ -153,11 +153,11 @@ internal object DesktopSpotifyWebToken {
             };
           }
           var origOpen = XMLHttpRequest.prototype.open;
-          XMLHttpRequest.prototype.open = function (method, url) { this.__brioUrl = url; return origOpen.apply(this, arguments); };
+          XMLHttpRequest.prototype.open = function (method, url) { this.__sostenutoUrl = url; return origOpen.apply(this, arguments); };
           var origSend = XMLHttpRequest.prototype.send;
           XMLHttpRequest.prototype.send = function () {
             var xhr = this;
-            try { xhr.addEventListener('load', function () { if (isToken(xhr.__brioUrl)) report(xhr.responseText); }); } catch (e) {}
+            try { xhr.addEventListener('load', function () { if (isToken(xhr.__sostenutoUrl)) report(xhr.responseText); }); } catch (e) {}
             return origSend.apply(this, arguments);
           };
         })();

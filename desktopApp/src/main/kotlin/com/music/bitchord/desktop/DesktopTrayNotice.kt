@@ -1,6 +1,6 @@
 package com.music.bitchord.desktop
 
-/** Tells the listener where ReChord went when it leaves the screen but keeps playing. */
+/** Tells the listener where Sostenuto went when it leaves the screen but keeps playing. */
 internal object DesktopTrayNotice {
 
     @Volatile
@@ -11,10 +11,10 @@ internal object DesktopTrayNotice {
         if (shown) return
         shown = true
         DesktopAwtTray.notify(
-            DesktopStrings["d_still_playing_title", "Brio is still playing"],
+            DesktopStrings["d_still_playing_title", "Sostenuto is still playing"],
             DesktopStrings[
                 "d_still_playing_body",
-                "Click the Brio icon by the clock to open it, or right-click it and choose Quit. Ctrl+Q quits from the window.",
+                "Click the Sostenuto icon by the clock to open it, or right-click it and choose Quit. Ctrl+Q quits from the window.",
             ],
         )
     }

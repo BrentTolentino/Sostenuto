@@ -98,7 +98,7 @@ internal object DesktopAnalysisRuntime {
             try {
                 Files.move(partial, target, StandardCopyOption.REPLACE_EXISTING)
             } catch (locked: java.nio.file.FileSystemException) {
-                // Windows will not replace a DLL another ReChord still has loaded — the installed
+                // Windows will not replace a DLL another Sostenuto still has loaded — the installed
                 // app beside a second copy, or an old version mid-update. The same bytes can be
                 // shared; different ones go beside it under a name of their own.
                 return sideBySide(partial, target, name)

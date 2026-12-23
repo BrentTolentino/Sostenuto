@@ -10,7 +10,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * One ReChord at a time: launching it again brings the running one forward (out of the tray too)
+ * One Sostenuto at a time: launching it again brings the running one forward (out of the tray too)
  * instead of starting a second player over the first.
  *
  * The first instance holds a lock file and listens on a loopback port it writes beside it; a later

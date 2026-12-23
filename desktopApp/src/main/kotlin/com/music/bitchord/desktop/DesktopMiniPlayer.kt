@@ -190,7 +190,7 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
     }
     val pixels = style.size + DpSize(SHADOW * 2, SHADOW * 2)
     // The low-level window, for what the ordinary one only sets after it is on screen: a tool
-    // window has no taskbar button of its own, which is what a second "ReChord" there would be.
+    // window has no taskbar button of its own, which is what a second "Sostenuto" there would be.
     Window(
         visible = true,
         create = {
@@ -200,7 +200,7 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
                 isTransparent = true
                 isResizable = false
                 isAlwaysOnTop = true
-                title = "Brio"
+                title = DesktopIdentity.APP_NAME
                 setSize(pixels.width.value.toInt(), pixels.height.value.toInt())
                 location = DesktopMiniPlayer.startingCorner(size)
                 addComponentListener(object : java.awt.event.ComponentAdapter() {
@@ -281,9 +281,9 @@ private fun MiniPlayerSurface(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 CornerButton(Icons.Rounded.Palette, "Change look") { DesktopMiniPlayer.nextStyle() }
-                CornerButton(Icons.Rounded.OpenInFull, "Open Brio", onRestore)
+                CornerButton(Icons.Rounded.OpenInFull, "Open Sostenuto", onRestore)
                 CornerButton(Icons.Rounded.Close, "Close mini player", onClose)
-                CornerButton(Icons.Rounded.PowerSettingsNew, "Quit Brio") { DesktopWindowVisibility.quit() }
+                CornerButton(Icons.Rounded.PowerSettingsNew, "Quit Sostenuto") { DesktopWindowVisibility.quit() }
             }
         }
     }

@@ -17,8 +17,13 @@ import com.music.bitchord.desktop.tray.DBusMenu
 import org.freedesktop.dbus.interfaces.Properties
 import org.freedesktop.dbus.types.UInt32
 import org.freedesktop.dbus.types.Variant
+import java.io.ByteArrayInputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import javax.imageio.ImageIO
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** A tray icon, on the protocol this desktop actually speaks. */
 private const val SNI_INTERFACE = "org.kde.StatusNotifierItem"
@@ -57,7 +62,7 @@ internal class DesktopStatusNotifierController(
 
     private fun worker(): ExecutorService = synchronized(lock) {
         worker?.takeIf { !it.isShutdown } ?: Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "BitChord-Tray").apply { isDaemon = true }
+            Thread(runnable, "Sostenuto-Tray").apply { isDaemon = true }
         }.also { worker = it }
     }
 
@@ -207,19 +212,19 @@ internal class DesktopStatusNotifierController(
 
     private fun icons(): List<TrayPixmap> = synchronized(lock) { iconPixmaps }
 
-    private fun tooltipTitle(): String = synchronized(lock) { nowPlaying } ?: "Brio"
+    private fun tooltipTitle(): String = synchronized(lock) { nowPlaying } ?: DesktopIdentity.APP_NAME
 
     private fun itemProperties(): Map<String, Variant<*>> = mapOf(
         "Category" to Variant("ApplicationStatus"),
-        "Id" to Variant("bitchord"),
-        "Title" to Variant("Brio"),
+        "Id" to Variant(DesktopIdentity.DESKTOP_ENTRY),
+        "Title" to Variant(DesktopIdentity.APP_NAME),
         "Status" to Variant("Active"),
         // The logo itself when it has been rendered, and a themed name as the fallback for a host
         // that ignores pixmaps.
         "IconName" to Variant(if (icons().isEmpty()) "multimedia-player" else ""),
         "IconPixmap" to Variant(icons(), "a(iiay)"),
         "ToolTip" to Variant(
-            ToolTip("", icons(), "Brio", tooltipTitle()),
+            ToolTip("", icons(), DesktopIdentity.APP_NAME, tooltipTitle()),
         ),
         // Where the host reads the menu from.
         "Menu" to Variant(DBusPath(DesktopTrayMenu.OBJECT_PATH), "o"),
@@ -285,32 +290,20 @@ internal fun TrayPixmap.toImage(): java.awt.image.BufferedImage {
     return image
 }
 
-/** Draws the tray art at [size]: an SVG, or a PNG such as the Brio logo, which is a picture. */
+/** Draws the tray art at [size]: an SVG, or a PNG such as the Sostenuto logo, which is a picture. */
 internal fun renderSvg(svg: ByteArray, size: Int): TrayPixmap? = runCatching {
+    if (isPng(svg)) return@runCatching renderPng(svg, size)
     val surface = Surface.makeRasterN32Premul(size, size)
-    if (isPng(svg)) {
-        val image = org.jetbrains.skia.Image.makeFromEncoded(svg)
-        // Mipmapped, so a large picture shrinks to the tray's 16 px without going ragged.
-        surface.canvas.drawImageRect(
-            image,
-            org.jetbrains.skia.Rect.makeWH(image.width.toFloat(), image.height.toFloat()),
-            org.jetbrains.skia.Rect.makeWH(size.toFloat(), size.toFloat()),
-            org.jetbrains.skia.FilterMipmap(org.jetbrains.skia.FilterMode.LINEAR, org.jetbrains.skia.MipmapMode.LINEAR),
-            null,
-            true,
-        )
-    } else {
-        val dom = SVGDOM(Data.makeFromBytes(svg))
-        dom.setContainerSize(size.toFloat(), size.toFloat())
-        // The container size alone does not resize an SVG that declares absolute width and height.
-        // A relative one (an SVG with only a viewBox reads as width 100%) already fills the container:
-        // taking its 100 as pixels shrank the tray icon to a speck.
-        val intrinsic = dom.root?.width
-            ?.takeIf { it.unit != SVGLengthUnit.PERCENTAGE }
-            ?.value?.takeIf { it > 0f } ?: size.toFloat()
-        surface.canvas.scale(size / intrinsic, size / intrinsic)
-        dom.render(surface.canvas)
-    }
+    val dom = SVGDOM(Data.makeFromBytes(svg))
+    dom.setContainerSize(size.toFloat(), size.toFloat())
+    // The container size alone does not resize an SVG that declares absolute width and height.
+    // A relative one (an SVG with only a viewBox reads as width 100%) already fills the container:
+    // taking its 100 as pixels shrank the tray icon to a speck.
+    val intrinsic = dom.root?.width
+        ?.takeIf { it.unit != SVGLengthUnit.PERCENTAGE }
+        ?.value?.takeIf { it > 0f } ?: size.toFloat()
+    surface.canvas.scale(size / intrinsic, size / intrinsic)
+    dom.render(surface.canvas)
     val bitmap = Bitmap()
     bitmap.allocPixels(ImageInfo.makeN32Premul(size, size))
     if (!surface.readPixels(bitmap, 0, 0)) return@runCatching null
@@ -330,6 +323,56 @@ internal fun renderSvg(svg: ByteArray, size: Int): TrayPixmap? = runCatching {
     }
     TrayPixmap(size, size, argb)
 }.getOrNull()
+
+/**
+ * Decodes a PNG with the JDK's own reader and averages it down to [size]. Tray art is a picture,
+ * not a vector, so decoding it does not need Skia's graphics stack. Averaging in premultiplied
+ * alpha keeps transparent edges from bleeding a dark fringe.
+ */
+private fun renderPng(png: ByteArray, size: Int): TrayPixmap? {
+    if (size <= 0) return null
+    val source = ImageIO.read(ByteArrayInputStream(png)) ?: return null
+    val sourceWidth = source.width
+    val sourceHeight = source.height
+    if (sourceWidth <= 0 || sourceHeight <= 0) return null
+    val data = ByteArray(size * size * 4)
+    for (y in 0 until size) {
+        val top = y * sourceHeight.toDouble() / size
+        val bottom = (y + 1) * sourceHeight.toDouble() / size
+        val firstRow = floor(top).toInt().coerceIn(0, sourceHeight - 1)
+        val lastRow = (ceil(bottom).toInt() - 1).coerceIn(firstRow, sourceHeight - 1)
+        for (x in 0 until size) {
+            val left = x * sourceWidth.toDouble() / size
+            val right = (x + 1) * sourceWidth.toDouble() / size
+            val firstCol = floor(left).toInt().coerceIn(0, sourceWidth - 1)
+            val lastCol = (ceil(right).toInt() - 1).coerceIn(firstCol, sourceWidth - 1)
+            var weight = 0.0
+            val sums = DoubleArray(4) // alpha and premultiplied red, green, blue
+            for (row in firstRow..lastRow) {
+                val rowWeight = minOf(bottom, (row + 1).toDouble()) - maxOf(top, row.toDouble())
+                if (rowWeight <= 0.0) continue
+                for (col in firstCol..lastCol) {
+                    val colWeight = minOf(right, (col + 1).toDouble()) - maxOf(left, col.toDouble())
+                    if (colWeight <= 0.0) continue
+                    val w = rowWeight * colWeight
+                    val pixel = source.getRGB(col, row)
+                    val a = (pixel ushr 24) and 0xFF
+                    sums[0] += w * a
+                    sums[1] += w * ((pixel ushr 16) and 0xFF) * a / 255.0
+                    sums[2] += w * ((pixel ushr 8) and 0xFF) * a / 255.0
+                    sums[3] += w * (pixel and 0xFF) * a / 255.0
+                    weight += w
+                }
+            }
+            if (weight <= 0.0) continue
+            val at = (y * size + x) * 4
+            for (channel in 0..3) {
+                data[at + channel] = (sums[channel] / weight).roundToInt().coerceIn(0, 255).toByte()
+            }
+        }
+    }
+    return TrayPixmap(size, size, data)
+}
 
 /** A host picks whichever of these suits its bar; offering one forces a rescale. */
 private val ICON_SIZES = listOf(22, 32, 48)
