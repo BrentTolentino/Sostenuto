@@ -3,11 +3,18 @@ import java.util.zip.ZipFile
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+// Desktop installer metadata requires MAJOR.MINOR.BUILD. The build number is the desktop version
+// code and keeps a "-beta1" suffix out of the numeric installer version.
+// Sostenuto numbers its own releases from 0.1 on, apart from the upstream apps.
+val sostenutoMajorMinor = "0.1"
+val desktopVersionCode = 0
+val nativePackageVersion = "$sostenutoMajorMinor.$desktopVersionCode"
+
 /** What the packages, the launcher and the settings footer all say. */
 val appVersion: String = providers.gradleProperty("bitchord.version").orNull
     ?.removePrefix("v")
     ?.takeIf { it.isNotBlank() }
-    ?: rootProject.extra["bitchordVersionName"] as String
+    ?: nativePackageVersion
 
 /** Which platform this build is *for*, which is the host unless told otherwise. */
 val hostIsWindows = System.getProperty("os.name").contains("Windows", ignoreCase = true)
@@ -17,19 +24,11 @@ val targetOs: String = (providers.gradleProperty("bitchord.target").orNull ?: wh
     hostIsWindows -> "windows"
     hostIsLinux -> "linux"
     hostIsMac -> "macos"
-    else -> error("BitChord desktop supports Linux, Windows, and macOS only")
+    else -> error("Sostenuto desktop supports Linux, Windows, and macOS only")
 }).lowercase()
 
 val hostArch = System.getProperty("os.arch").lowercase()
 val isArm64 = hostArch == "aarch64" || hostArch == "arm64"
-
-// Windows installer metadata requires MAJOR.MINOR.BUILD even though the app's public version is
-// intentionally displayed without a patch number (1.7 rather than 1.7.0).
-// The build number is the desktop version code; it also keeps "-beta1" out of the numeric installer version.
-// Brio numbers its own releases from 1.22 on, apart from ReChord's; the build number restarts with it.
-val brioMajorMinor = "1.22"
-val desktopVersionCode = 3
-val nativePackageVersion = "$brioMajorMinor.$desktopVersionCode"
 
 // FFmpeg decodes audio; see DesktopAudioDecoder.
 val javacppVersion = "1.5.12"
@@ -38,7 +37,7 @@ val nativeClassifier = when (targetOs) {
     "windows" -> "windows-x86_64"
     "linux" -> "linux-x86_64"
     "macos" -> if (isArm64) "macosx-arm64" else "macosx-x86_64"
-    else -> error("BitChord desktop supports Linux, Windows, and macOS only")
+    else -> error("Sostenuto desktop supports Linux, Windows, and macOS only")
 }
 private fun localProperty(name: String): String = rootProject.file("local.properties")
     .takeIf { it.isFile }
@@ -439,7 +438,7 @@ val windowsPortableAssemble by tasks.registering {
     group = "distribution"
     description = "Lays out a Windows-runnable folder: application jars, Windows natives, launcher."
     dependsOn(tasks.named("jar"))
-    val stage = windowsPortableDir.map { it.dir("BitChord") }
+    val stage = windowsPortableDir.map { it.dir("Sostenuto") }
     val appJar = tasks.named<Jar>("jar").flatMap { it.archiveFile }
     val runtime = configurations.named("runtimeClasspath")
     val version = appVersion
@@ -468,15 +467,15 @@ val windowsPortableAssemble by tasks.registering {
             val name = if (group.isNullOrBlank()) artifact.file.name else "$group.${artifact.file.name}"
             artifact.file.copyTo(File(lib, name), overwrite = true)
         }
-        appJar.get().asFile.copyTo(File(lib, "bitchord-app.jar"), overwrite = true)
+        appJar.get().asFile.copyTo(File(lib, "sostenuto-app.jar"), overwrite = true)
 
         // `lib\*` rather than a spelled-out classpath: the wildcard is what keeps this working when
         // a dependency is added, and the JVM is what expands it.
-        File(target, "BitChord.bat").writeText(
+        File(target, "Sostenuto.bat").writeText(
             buildString {
                 appendLine("@echo off")
                 appendLine("setlocal")
-                appendLine("rem BitChord, portable. Needs a Java 21+ runtime on PATH or in JAVA_HOME.")
+                appendLine("rem Sostenuto, portable. Needs a Java 21+ runtime on PATH or in JAVA_HOME.")
                 appendLine("set \"HERE=%~dp0\"")
                 appendLine("set \"RUNNER=java\"")
                 appendLine("if defined JAVA_HOME set \"RUNNER=%JAVA_HOME%\\bin\\java\"")
@@ -498,7 +497,7 @@ val windowsPortableAssemble by tasks.registering {
         }
         val problems = buildList {
             if (!holds("com/music/bitchord/desktop/MainKt.class")) {
-                add("the BitChord desktop entry point is missing")
+                add("the Sostenuto desktop entry point is missing")
             }
             if (!holds("androidx/compose/runtime/Composer.class")) {
                 add("the Compose runtime is missing")
@@ -534,7 +533,7 @@ val windowsPortable by tasks.registering(Zip::class) {
     description = "Zips the portable Windows folder for copying to a Windows machine."
     dependsOn(windowsPortableAssemble)
     from(windowsPortableDir)
-    archiveFileName.set("BitChord-$appVersion-windows-portable.zip")
+    archiveFileName.set("Sostenuto-$appVersion-windows-portable.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
     doLast { logger.lifecycle("windowsPortable: ${archiveFile.get().asFile.absolutePath}") }
 }
@@ -569,19 +568,19 @@ compose.desktop {
         }
 
         nativeDistributions {
+            // Compose's Dmg/Pkg validator requires a major version above 0, which Sostenuto's
+            // 0.1.x releases cannot satisfy. macOS packaging is not part of 0.1.x.
             targetFormats(
-                TargetFormat.Dmg,
-                TargetFormat.Pkg,
                 TargetFormat.Exe,
                 TargetFormat.Msi,
                 TargetFormat.Deb,
                 TargetFormat.Rpm,
             )
-            packageName = "Brio"
+            packageName = "Sostenuto"
             packageVersion = nativePackageVersion
-            description = if (targetOs == "windows") "Brio" else "Hi-res music player"
-            vendor = "Brio"
-            copyright = "Copyright © 2026 Brio (Dodzminic). Based on ReChord and BitChord."
+            description = "Sostenuto — a Linux desktop music player"
+            vendor = "Sostenuto"
+            copyright = "Copyright © 2026 Brent Tolentino. Based on Brio by Dodzminic, ReChord by dabestakoh, and BitChord by kushagrasinghx."
 
             modules(
                 "java.base",
@@ -609,9 +608,9 @@ compose.desktop {
 
             macOS {
                 iconFile.set(project.file("packaging/icons/AppIcon.icns"))
-                bundleID = "com.music.bitchord"
+                bundleID = "com.sostenuto.desktop"
                 appCategory = "public.app-category.music"
-                dockName = "BitChord"
+                dockName = "Sostenuto"
                 infoPlist {
                     extraKeysRawXml = """
                         <key>NSRequiresAquaSystemAppearance</key>
@@ -624,7 +623,7 @@ compose.desktop {
                 iconFile.set(project.file("packaging/icons/AppIcon.png"))
                 menuGroup = "Audio"
                 appCategory = "AudioVideo;Audio;Player"
-                debMaintainer = "85984486+AbhiTheModder@users.noreply.github.com"
+                debMaintainer = "BrentTolentino@users.noreply.github.com"
                 rpmLicenseType = "GPL-3.0"
             }
 
@@ -633,11 +632,13 @@ compose.desktop {
 
             windows {
                 iconFile.set(project.file("packaging/icons/AppIcon.ico"))
+                // Kept from Brio on purpose: an existing Windows install recognises it as the same
+                // product and updates in place.
                 upgradeUuid = "3b7e9a52-1c4d-4f86-a0e2-7d5c9b14e6f3"
-                menuGroup = "Brio"
+                menuGroup = "Sostenuto"
                 shortcut = true
-                // No folder choice: always AppData\Local\Brio. Picking a shared folder such as
-                // AppData\Local put ReChord's files among other apps' (see harden-installer.ps1).
+                // No folder choice: always AppData\Local\Sostenuto. Picking a shared folder such as
+                // AppData\Local mixes files among other apps' (see harden-installer.ps1).
                 dirChooser = false
                 perUserInstall = true
             }
@@ -655,11 +656,11 @@ tasks.matching { it.name in setOf("packageExe", "packageMsi", "packageReleaseExe
     doLast {
         outputs.files.asFileTree.matching { include("*.exe", "*.msi") }.files.forEach { installer ->
             execOps.exec {
-                // The registry key is ReChord's on purpose: forgetting it is what keeps an update
-                // from a 1.21.35/1.21.37 install in a shared folder from wiping that folder.
+                // Sostenuto's own product key and name, so the patcher fixes up Sostenuto's
+                // installs and never touches another app's records.
                 commandLine(
                     "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script.absolutePath,
-                    "-Path", installer.absolutePath, "-RegistryKey", "Software\\ReChord contributors\\ReChord", "-ProductName", "Brio",
+                    "-Path", installer.absolutePath, "-RegistryKey", "Software\\Sostenuto", "-ProductName", "Sostenuto",
                 )
             }.result.get().assertNormalExitValue()
         }
