@@ -176,6 +176,62 @@ cat /proc/asound/card<CIDX>/pcm<D>p/sub0/hw_params
   otherwise record unit-test evidence only) → not verified with direct-not-exact reason.
 - Bluetooth/USB route labels remain correct.
 
+## Step 5 — Linux fidelity verdicts (`linux-fidelity`)
+
+### What changed
+
+- `DesktopAudioFidelity.kt`: `assess(inputs, isWindows = DesktopPlatform.isWindows)`.
+  - Platform-aware original-quality detail: `Original quality · Handled by Windows` on Windows,
+    `Original quality · Handled by the system mixer` on Linux (no Windows mention on Linux).
+  - Shared `volumeBlocker(appliedGain)` (`< 0.999f` → `Application volume is not at 100%`) used by
+    both `assess()` (4-point deduction) and `DesktopAudioPipeline.bitPerfectBlockers()`. Muted USB
+    software volume keeps its single 100-point deduction instead of adding a second volume row.
+  - `verified` still requires the exact verified transport, a known PCM format and no deductions;
+    system mixer, non-exact direct transport, active DSP, or volume below 100% can never show
+    Bit-Perfect.
+- `DesktopAudioPipeline.kt`:
+  - new fields `verifiedTransportActive`, `verifiedTransportExact`, `transportDescription`, wired
+    from the sink's direct ALSA state in `DesktopAudioEngine.pipeline()` (three lines only);
+  - `bitPerfectBlockers(isWindows = DesktopPlatform.isWindows)`:
+    - Windows wording and conditions preserved (`Windows mixes the audio (shared mode)`,
+      `Sostenuto resamples …`, `Windows resamples …`, `Windows converts it to N-bit for the device`)
+      plus the shared volume blocker;
+    - Linux system mixer: `The system mixer (PipeWire/PulseAudio) mixes the audio`, with resample
+      and output-format reasons when detected;
+    - Linux direct ALSA: `The direct ALSA device could not play the requested format and rate`
+      when the transport is not exact, with resample and precision-narrowing reasons;
+    - existing equalizer, spatial audio, volume leveling and Bluetooth checks unchanged;
+  - `fidelity(isWindows = …)` passes the verified transport fields and `appliedGain = appVolume`.
+- `DesktopAudioPipelineUi.kt`: the Windows-only device format row is hidden when `device` is null
+  (always on Linux); the resampler comment is platform-neutral. No new strings or popups.
+
+### Local checks (`[LOCAL]`)
+
+- Targeted tests: `DesktopAudioFidelityTest` 27/27, `DesktopAudioPipelineFidelityTest` 9/9,
+  `DesktopAudioPipelineTest` 8/8 — 44/44 passed, 0 failed/skipped.
+- Full JVM suite (container, user-local JDK 21): `:desktopApp:test` 459/459,
+  `:shared:jvmTest` 240/240, `:sharedUi:jvmTest` 142/142 — 841 passed, 0 failed, 0 skipped.
+- `rg -n 'Handled by Windows|Windows mixes|Windows resamples|Windows converts'
+  desktopApp/src/main/kotlin` matches only the Windows branch/constants in
+  `DesktopAudioPipeline.kt` and `DesktopAudioFidelity.kt`, never a Linux path.
+- `DeviceFormat` is only populated when the Windows sink is active, so the Windows device row in
+  the pipeline dialog cannot appear on Linux.
+- `git diff --check` clean.
+
+### Host verification (`[HOST]`, pending owner)
+
+Complete the checklist in section 7 above on Mint Cinnamon X11 and CachyOS KDE Wayland and record
+the on-screen results here.
+
+| Item | `[LOCAL]` | `[HOST]` |
+|------|-----------|----------|
+| Fidelity/pipeline unit tests (platform-injected) | PASS (44/44; full JVM 841/841) | PENDING owner |
+| System mixer verdict/blockers on screen | NOT POSSIBLE (no display/device) | PENDING owner |
+| Direct exact Bit-Perfect/ALSA Direct on screen | NOT POSSIBLE (no display/device) | PENDING owner |
+| Volume 50% → 100% recovery on screen | NOT POSSIBLE (no display/device) | PENDING owner |
+| DSP on/off verdict recovery on screen | NOT POSSIBLE (no display/device) | PENDING owner |
+| Non-exact direct open | PASS (unit tests) | PENDING owner (hardware if available) |
+
 ## Status summary
 
 | Item | `[LOCAL]` | `[HOST]` |
@@ -185,4 +241,4 @@ cat /proc/asound/card<CIDX>/pcm<D>p/sub0/hw_params
 | System mixer playback + label | NOT POSSIBLE (no device/display) | PENDING owner |
 | EBUSY fallback | NOT POSSIBLE (no device) | PENDING owner |
 | Rate/precision/seek/pause/unplug matrix | NOT POSSIBLE (no device) | PENDING owner |
-| Step 5 fidelity on-screen checks | PENDING Step 5 code | PENDING owner |
+| Step 5 fidelity unit tests | PASS (44/44; full JVM 841/841) | PENDING owner (on-screen checks) |

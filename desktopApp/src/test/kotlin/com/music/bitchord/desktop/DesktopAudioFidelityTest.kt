@@ -22,6 +22,7 @@ class DesktopAudioFidelityTest {
         bits: Int? = 24,
         outputBits: Int? = 24,
         dacLimited: Boolean = false,
+        appliedGain: Float = 1f,
     ) = DesktopAudioFidelity.Inputs(
         routeKind = route,
         verifiedTransportActive = verified,
@@ -37,6 +38,7 @@ class DesktopAudioFidelityTest {
         dsd = dsd,
         sourceRateHz = rate,
         outputRateHz = outputRate,
+        appliedGain = appliedGain,
     )
 
     @Test fun sharedModeIsScoredOnWhatTheWindowsMixerSendsTheDac() {
@@ -82,12 +84,83 @@ class DesktopAudioFidelityTest {
         }
         val software = exact.copy(selectedVolumeMode = UsbVolumeMode.SOFTWARE)
         val attenuated = DesktopAudioFidelity.assess(software.copy(appliedGain = 0.5f))
-        assertEquals(100, attenuated.score)
-        assertTrue(attenuated.deductions.isEmpty())
-        assertTrue(attenuated.bitPerfectVerified)
+        assertEquals(96, attenuated.score)
+        assertEquals(listOf(DesktopAudioFidelity.VOLUME_NOT_FULL_LABEL), attenuated.deductions.map { it.label })
+        assertFalse(attenuated.bitPerfectVerified)
         val muted = DesktopAudioFidelity.assess(software.copy(appliedGain = 0f))
         assertEquals("USB software volume muted", muted.deductions.single().label)
         assertEquals(0, muted.score)
+        assertFalse(muted.bitPerfectVerified)
+    }
+
+    @Test fun appVolumeBelowFullDeductsAndBlocksVerification() {
+        val exact = input(verified = true, bypass = true)
+        for (gain in listOf(0.5f, 0.99f, 0.998f)) {
+            val a = DesktopAudioFidelity.assess(exact.copy(appliedGain = gain))
+            assertEquals(
+                listOf(DesktopAudioFidelity.VOLUME_NOT_FULL_LABEL),
+                a.deductions.map { it.label },
+                "gain=$gain",
+            )
+            assertEquals(96, a.score)
+            assertEquals(DesktopAudioFidelity.Verification.MODIFIED, a.verification)
+            assertFalse(a.bitPerfectVerified)
+        }
+        for (gain in listOf(0.999f, 1f)) {
+            val a = DesktopAudioFidelity.assess(exact.copy(appliedGain = gain))
+            assertTrue(a.deductions.isEmpty(), "gain=$gain: ${a.deductions}")
+            assertTrue(a.bitPerfectVerified, "gain=$gain")
+        }
+        // Muted USB software volume is reported once, not twice.
+        val muted = DesktopAudioFidelity.assess(
+            exact.copy(selectedVolumeMode = UsbVolumeMode.SOFTWARE, appliedGain = 0f),
+        )
+        assertEquals(listOf("USB software volume muted"), muted.deductions.map { it.label })
+    }
+
+    @Test fun originalQualityDetailIsPlatformAware() {
+        val mixer = input(route = RouteKind.OTHER)
+        val windows = DesktopAudioFidelity.assess(mixer, isWindows = true)
+        val linux = DesktopAudioFidelity.assess(mixer, isWindows = false)
+        assertEquals("Original quality · Handled by Windows", windows.verificationDetail)
+        assertEquals("Original quality · Handled by the system mixer", linux.verificationDetail)
+        assertFalse(linux.verificationDetail.contains("Windows"))
+        assertEquals(DesktopAudioFidelity.Verification.UNVERIFIED, linux.verification)
+    }
+
+    @Test fun linuxDirectExactCleanPathIsVerified() {
+        val direct = input(verified = true, bypass = true).copy(transportDescription = "ALSA Direct")
+        val a = DesktopAudioFidelity.assess(direct, isWindows = false)
+        assertEquals(100, a.score)
+        assertEquals(DesktopAudioFidelity.Verification.VERIFIED, a.verification)
+        assertEquals("Bit-Perfect", a.grade)
+        assertEquals("ALSA Direct", a.outputLabel)
+        assertTrue(a.bitPerfectVerified)
+    }
+
+    @Test fun linuxSystemMixerIsNeverVerified() {
+        val mixer = input(route = RouteKind.OTHER)
+        val a = DesktopAudioFidelity.assess(mixer, isWindows = false)
+        assertEquals(100, a.score)
+        assertFalse(a.bitPerfectVerified)
+        assertEquals(DesktopAudioFidelity.Verification.UNVERIFIED, a.verification)
+        assertEquals("Original quality · Handled by the system mixer", a.verificationDetail)
+    }
+
+    @Test fun linuxDirectNotExactAndActiveDspAreNotVerified() {
+        val notExact = DesktopAudioFidelity.assess(
+            input(verified = true, exact = false, bypass = true),
+            isWindows = false,
+        )
+        assertFalse(notExact.bitPerfectVerified)
+        assertTrue(notExact.deductions.any { it.label == "Transport reports altered PCM samples" })
+
+        val dsp = DesktopAudioFidelity.assess(
+            input(verified = true, bypass = false, equalizer = true),
+            isWindows = false,
+        )
+        assertFalse(dsp.bitPerfectVerified)
+        assertTrue(dsp.deductions.any { it.label == "Equalizer" })
     }
 
     @Test fun androidBitPerfectMixerAlsoGets100WithoutPenalty() {
@@ -237,7 +310,10 @@ class DesktopAudioPipelineFidelityTest {
     @Test fun windowsSharedModeIsNeverBitPerfect() {
         // Even the cleanest path through the Windows mixer is named for what it is.
         val clean = opusOn16Bit.copy(outputIsFloat = true, outputBytesPerSample = 4, outputApi = "Windows mixer (shared)")
-        assertEquals(listOf("Windows mixes the audio (shared mode)"), clean.bitPerfectBlockers())
+        assertEquals(
+            listOf("Windows mixes the audio (shared mode)"),
+            clean.bitPerfectBlockers(isWindows = true),
+        )
         assertTrue(clean.lossySource)
     }
 
@@ -252,17 +328,18 @@ class DesktopAudioPipelineFidelityTest {
         assertEquals(
             listOf(
                 "Windows mixes the audio (shared mode)",
-                "Sostenuto's volume is at 60%",
+                "Application volume is not at 100%",
                 "Windows resamples 48.0 kHz → 44.1 kHz",
                 "Windows converts it to 16-bit for the device",
                 "Equalizer is on",
             ),
-            busy.bitPerfectBlockers(),
+            busy.bitPerfectBlockers(isWindows = true),
         )
     }
 
     @Test fun noVerdictBeforeAnythingPlays() {
-        assertEquals(emptyList(), DesktopAudioPipeline().bitPerfectBlockers())
+        assertEquals(emptyList(), DesktopAudioPipeline().bitPerfectBlockers(isWindows = true))
+        assertEquals(emptyList(), DesktopAudioPipeline().bitPerfectBlockers(isWindows = false))
         val lossless = opusOn16Bit.copy(sourceFormat = DesktopStreamFormat(codec = "flac", sampleRateHz = 44_100, bitDepth = 16))
         assertEquals(false, lossless.lossySource)
     }

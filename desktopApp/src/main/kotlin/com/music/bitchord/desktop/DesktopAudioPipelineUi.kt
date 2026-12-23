@@ -136,7 +136,8 @@ internal fun DesktopAudioPipelineDialog(
             PipelineStage(DesktopStrings["pipeline_resampler", "Resampler"], Icons.Rounded.GraphicEq, 2, line, linkColor) {
                 PipelineRow(
                     DesktopStrings["pipeline_resampler", "Resampler"],
-                    // Shared mode is never bit-perfect: Windows mixes and may convert after this.
+                    // The system mixer's shared mode is never bit-perfect: it mixes and may
+                    // convert after this stage.
                     when {
                         pipeline.resampling ->
                             "${pipeline.decodedSampleRateHz?.div(1000.0)} kHz → ${pipeline.outputSampleRateHz?.div(1000.0)} kHz"
@@ -179,12 +180,12 @@ internal fun DesktopAudioPipelineDialog(
                     pipeline.outputSampleRateHz?.let { "${it / 1000.0} kHz" },
                 )
                 PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.outputChannels))
-                PipelineRow(
-                    DesktopStrings["pipeline_device_format", "Windows format"],
-                    pipeline.device?.let {
-                        "${if (it.isFloat) "32-bit float" else "${it.bits}-bit"} · ${it.sampleRateHz / 1000.0} kHz"
-                    },
-                )
+                pipeline.device?.let {
+                    PipelineRow(
+                        DesktopStrings["pipeline_device_format", "Windows format"],
+                        "${if (it.isFloat) "32-bit float" else "${it.bits}-bit"} · ${it.sampleRateHz / 1000.0} kHz",
+                    )
+                }
                 PipelineRow(
                     DesktopStrings["pipeline_buffers", "Buffer"],
                     pipeline.bufferBytes.takeIf { it > 0 }?.let { "${it / 1024} KB" },

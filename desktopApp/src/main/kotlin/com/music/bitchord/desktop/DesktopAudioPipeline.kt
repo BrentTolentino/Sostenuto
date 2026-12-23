@@ -1,7 +1,5 @@
 package com.music.bitchord.desktop
 
-import kotlin.math.roundToInt
-
 /**
  * The playback signal chain as it stands right now — what the engine can say about each stage
  * between the stream arriving and the samples reaching the device.
@@ -22,6 +20,10 @@ internal data class DesktopAudioPipeline(
     /** How Windows reaches the device ("USB", "HDAUDIO", "BTHENUM"…); beats guessing from its name. */
     val deviceBus: String? = null,
     val outputApi: String? = null,
+    /** Linux direct ALSA transport state; false on Windows and on the system mixer. */
+    val verifiedTransportActive: Boolean = false,
+    val verifiedTransportExact: Boolean = false,
+    val transportDescription: String? = null,
     /**
      * What reaches the DAC after the Windows mixer, which converts every app's audio to the format
      * set in Sound settings. Null where Windows did not say, or on the Java Sound fallback.
@@ -42,17 +44,40 @@ internal data class DesktopAudioPipeline(
      * shared-mode mixer, which handles every app's audio. The score below weighs these; this
      * only answers yes or no.
      */
-    fun bitPerfectBlockers(): List<String> = buildList {
+    fun bitPerfectBlockers(isWindows: Boolean = DesktopPlatform.isWindows): List<String> = buildList {
         if (outputApi == null) return@buildList
-        add("Windows mixes the audio (shared mode)")
-        if (appVolume < 0.999f) add("Sostenuto's volume is at ${(appVolume * 100).roundToInt()}%")
-        if (resampling) add("Sostenuto resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
-        if (windowsResampling) add("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}")
-        device?.takeIf { !it.isFloat }?.let { add("Windows converts it to ${it.bits}-bit for the device") }
+        if (isWindows) {
+            add("Windows mixes the audio (shared mode)")
+            DesktopAudioFidelity.volumeBlocker(appVolume)?.let { add(it) }
+            if (resampling) add("Sostenuto resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
+            if (windowsResampling) add("Windows resamples ${khz(outputSampleRateHz)} → ${khz(device?.sampleRateHz)}")
+            device?.takeIf { !it.isFloat }?.let { add("Windows converts it to ${it.bits}-bit for the device") }
+        } else if (!verifiedTransportActive) {
+            add("The system mixer (PipeWire/PulseAudio) mixes the audio")
+            DesktopAudioFidelity.volumeBlocker(appVolume)?.let { add(it) }
+            if (resampling || windowsResampling) add("The system mixer resamples the audio")
+            if (narrowsDecodedAudio()) add("The system mixer converts the output format")
+        } else {
+            if (!verifiedTransportExact) {
+                add("The direct ALSA device could not play the requested format and rate")
+            }
+            DesktopAudioFidelity.volumeBlocker(appVolume)?.let { add(it) }
+            if (resampling) add("Sostenuto resamples ${khz(decodedSampleRateHz)} → ${khz(outputSampleRateHz)}")
+            if (narrowsDecodedAudio()) add("Sostenuto converts the output to ${outputBits()}-bit")
+        }
         if (equalizerEnabled) add("Equalizer is on")
         if (spatialAudio) add("Spatial audio is on")
         levelingDb?.takeIf { it != 0f }?.let { add("Volume leveling %+.1f dB".format(it)) }
         if (routeKind(deviceName, deviceBus) == DesktopAudioFidelity.RouteKind.BLUETOOTH) add("Bluetooth re-encodes it")
+    }
+
+    private fun outputBits(): Int? =
+        outputBytesPerSample?.let { if (outputIsFloat == true) 32 else it * 8 }
+
+    private fun narrowsDecodedAudio(): Boolean {
+        val sourceBits = sourceFormat?.bitDepth?.takeIf { it > 0 } ?: return false
+        val outputBits = outputBits() ?: return false
+        return outputBits < sourceBits
     }
 
     /** A lossy source is never the studio master, however exactly it is played. */
@@ -62,7 +87,7 @@ internal data class DesktopAudioPipeline(
     private fun khz(hz: Int?) = hz?.let { "${it / 1000.0} kHz" } ?: "?"
 
     /** The phone's Fidelity Score, from what this chain is actually doing. */
-    fun fidelity(): DesktopAudioFidelity.Assessment {
+    fun fidelity(isWindows: Boolean = DesktopPlatform.isWindows): DesktopAudioFidelity.Assessment {
         val source = sourceFormat
         val outputOpen = outputBytesPerSample != null
         val appBits = outputBytesPerSample?.let { if (outputIsFloat == true) 32 else it * 8 }
@@ -80,6 +105,9 @@ internal data class DesktopAudioPipeline(
                 // least as wide as a lossless source, carries them through untouched.
                 outputExact = appExact && deviceExact,
                 outputExactKnown = outputOpen,
+                verifiedTransportActive = verifiedTransportActive,
+                verifiedTransportExact = verifiedTransportExact,
+                transportDescription = transportDescription,
                 equalizerActive = equalizerEnabled,
                 spatialActive = spatialAudio,
                 loudnessActive = levelingDb != null && levelingDb != 0f,
@@ -88,7 +116,9 @@ internal data class DesktopAudioPipeline(
                 outputBits = outputBits,
                 sourceRateHz = decodedSampleRateHz,
                 outputRateHz = device?.sampleRateHz ?: outputSampleRateHz,
+                appliedGain = appVolume,
             ),
+            isWindows = isWindows,
         )
     }
 

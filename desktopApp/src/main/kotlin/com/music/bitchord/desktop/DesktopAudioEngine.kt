@@ -2007,6 +2007,9 @@ class DesktopPlaybackEngine(
             outputApi = sink.outputApi,
             device = sink.deviceFormat.takeIf { sink.isOpen },
             bufferBytes = sink.bufferBytes,
+            verifiedTransportActive = sink.directTransportActive,
+            verifiedTransportExact = sink.directTransportExact,
+            transportDescription = sink.transportDescription,
             equalizerEnabled = equalizerEnabled,
             skipSilence = skipSilenceEnabled,
             // As the processor itself decides: Atmos streams are never widened.

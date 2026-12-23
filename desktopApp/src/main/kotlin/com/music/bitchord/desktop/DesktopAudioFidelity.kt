@@ -90,9 +90,22 @@ internal object DesktopAudioFidelity {
     private const val DSD_CONVERSION_POINTS = 6
 
     const val GRADE_ORIGINAL = "Original Quality"
-    private const val ORIGINAL_DETAIL = "Original quality · Handled by Windows"
+    private const val ORIGINAL_DETAIL_WINDOWS = "Original quality · Handled by Windows"
+    private const val ORIGINAL_DETAIL_LINUX = "Original quality · Handled by the system mixer"
     const val LABEL_DIRECT_USB = "Direct USB"
     const val LABEL_USB_AUDIO = "USB Audio"
+
+    /** Shared with the pipeline blocker list so the verdict and deductions cannot drift. */
+    const val VOLUME_NOT_FULL_LABEL = "Application volume is not at 100%"
+    private const val VOLUME_POINTS = 4
+
+    /** Returns the volume blocker when [appliedGain] is below 100%, otherwise null. */
+    fun volumeBlocker(appliedGain: Float): String? =
+        if (appliedGain < 0.999f) VOLUME_NOT_FULL_LABEL else null
+
+    /** Platform-appropriate wording for an otherwise unmodified system-mixer path. */
+    fun originalDetail(isWindows: Boolean): String =
+        if (isWindows) ORIGINAL_DETAIL_WINDOWS else ORIGINAL_DETAIL_LINUX
 
     private const val LOUDNESS_POINTS = 4
     private const val EQUALIZER_POINTS = 8
@@ -100,7 +113,7 @@ internal object DesktopAudioFidelity {
     private const val VOCAL_CUT_POINTS = 8
     private const val JAMES_DSP_POINTS = 8
 
-    fun assess(inputs: Inputs): Assessment {
+    fun assess(inputs: Inputs, isWindows: Boolean = DesktopPlatform.isWindows): Assessment {
         if (inputs.usbOpening) {
             return Assessment(
                 score = 100, grade = "Checking Output", activeEffects = emptyList(),
@@ -115,10 +128,14 @@ internal object DesktopAudioFidelity {
         val verifiedPath = inputs.verifiedTransportActive &&
             inputs.verifiedTransportExact && !inputs.dacLimited
 
-        // Software volume on the right path still counts as bit-perfect: reaching
-        // 100% is the listener's choice. Silence is the one level worth reporting.
-        if (inputs.selectedVolumeMode == UsbVolumeMode.SOFTWARE && inputs.appliedGain <= 0f) {
+        // Muting USB software volume is the strongest form of the below-100% case; report it
+        // once, then report any other attenuation with the shared volume label.
+        val mutedUsbSoftware = inputs.selectedVolumeMode == UsbVolumeMode.SOFTWARE &&
+            inputs.appliedGain <= 0f
+        if (mutedUsbSoftware) {
             deductions += Deduction("USB software volume muted", 100)
+        } else {
+            volumeBlocker(inputs.appliedGain)?.let { deductions += Deduction(it, VOLUME_POINTS) }
         }
 
         if (inputs.verifiedTransportActive) {
@@ -198,9 +215,9 @@ internal object DesktopAudioFidelity {
             Verification.MODIFIED -> "Audio adjusted in playback path"
             Verification.VERIFIED -> "Exact audio sent to DAC"
             Verification.UNVERIFIED -> when {
-                !inputs.verifiedTransportActive -> ORIGINAL_DETAIL
+                !inputs.verifiedTransportActive -> originalDetail(isWindows)
                 !knownPcmFormat -> "Waiting for DAC details"
-                else -> ORIGINAL_DETAIL
+                else -> originalDetail(isWindows)
             }
         }
         val pcmPreserved = deductions.isEmpty() &&
