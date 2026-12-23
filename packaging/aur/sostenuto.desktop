@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sostenuto
+GenericName=Music Player
+Comment=Linux desktop music player
+Exec=/opt/sostenuto/bin/Sostenuto
+Icon=sostenuto
+Terminal=false
+Categories=AudioVideo;Audio;Player;
+StartupWMClass=com-music-bitchord-desktop-MainKt
+StartupNotify=true

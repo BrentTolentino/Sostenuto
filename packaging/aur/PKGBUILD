@@ -1,0 +1,69 @@
+# Maintainer: Brent Tolentino <BrentTolentino@users.noreply.github.com>
+#
+# The tarball checksum is intentionally TODO until v0.1.0 is tagged (Step 9): after the tag
+# exists, run `updpkgsums` in this directory and regenerate `.SRCINFO` with
+# `makepkg --printsrcinfo > .SRCINFO`.
+pkgname=sostenuto
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Linux desktop music player forked from Brio (YouTube Music, local Hi-Res files, lyrics, AutoMix, skins)"
+arch=('x86_64')
+url="https://github.com/BrentTolentino/Sostenuto"
+license=('GPL-3.0-only')
+depends=(
+  'alsa-lib'
+  'gtk3'
+  'libx11'
+  'libxext'
+  'libxrender'
+  'libxtst'
+  'libxi'
+  'libxxf86vm'
+  'libglvnd'
+  'freetype2'
+  'fontconfig'
+  'glib2'
+  'pango'
+  'cairo'
+  'gdk-pixbuf2'
+  'zlib'
+  'libxcomposite'
+  'libxdamage'
+  'libxfixes'
+  'libxrandr'
+  'libxcursor'
+  'libxinerama'
+)
+makedepends=('jdk21-openjdk' 'cmake' 'ninja' 'gcc' 'git' 'fakeroot' 'binutils')
+# jpackage bundles its own runtime and native libraries; makepkg must not strip them.
+options=('!strip')
+source=(
+  "sostenuto-$pkgver.tar.gz::https://github.com/BrentTolentino/Sostenuto/archive/refs/tags/v$pkgver.tar.gz"
+  'sostenuto.desktop'
+  'sostenuto.png'
+)
+sha256sums=(
+  'TODO'
+  'c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e'
+  'b852c995c891497f6ffd8efd5b3d874b8d9eb826b94717a716fdcd43efed3eab'
+)
+
+build() {
+  # GitHub's archive extracts as Sostenuto-$pkgver (repository name + tag).
+  cd "${srcdir}/Sostenuto-${pkgver}"
+  # -Pbitchord.version is Sostenuto's retained internal version override property.
+  ./gradlew :desktopApp:createDistributable -Pbitchord.version="${pkgver}" --console=plain -q
+}
+
+package() {
+  local app_dir="${srcdir}/Sostenuto-${pkgver}/desktopApp/build/compose/binaries/main/app/Sostenuto"
+  install -d "${pkgdir}/opt/sostenuto"
+  cp -a "${app_dir}/." "${pkgdir}/opt/sostenuto/"
+  install -d "${pkgdir}/usr/bin"
+  ln -s /opt/sostenuto/bin/Sostenuto "${pkgdir}/usr/bin/sostenuto"
+  install -Dm644 "${srcdir}/sostenuto.desktop" "${pkgdir}/usr/share/applications/sostenuto.desktop"
+  install -Dm644 "${srcdir}/sostenuto.png" \
+    "${pkgdir}/usr/share/icons/hicolor/512x512/apps/sostenuto.png"
+  install -Dm644 "${srcdir}/Sostenuto-${pkgver}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 "${srcdir}/Sostenuto-${pkgver}/NOTICE" "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+}

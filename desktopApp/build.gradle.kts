@@ -621,6 +621,9 @@ compose.desktop {
 
             linux {
                 iconFile.set(project.file("packaging/icons/AppIcon.png"))
+                // Debian package names are lowercase; the launcher and window keep the capitalized
+                // packageName.
+                packageName = "sostenuto"
                 menuGroup = "Audio"
                 appCategory = "AudioVideo;Audio;Player"
                 debMaintainer = "BrentTolentino@users.noreply.github.com"

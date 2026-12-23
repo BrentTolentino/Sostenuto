@@ -1,9 +1,10 @@
-# Builds the Windows installer and attaches it to the release, so a PC release is: write the
-# notes on GitHub, publish, and the .exe appears on the release about fifteen minutes later.
+# Builds the Linux packages and attaches them to the release, so a release is: write the notes
+# on GitHub, publish, and the .deb and .AppImage appear on the release about fifteen minutes later.
 #
-# The release's tag must match the build's version (v1.21.36 for desktopVersionCode 36): the
-# app's update checker compares the two, and a mismatched tag would offer the wrong update.
-name: Desktop release (Windows)
+# The release's tag must match the build's version (v0.1.0 for sostenutoMajorMinor 0.1 and
+# desktopVersionCode 0): the app's update checker compares the two, and a mismatched tag would
+# offer the wrong update.
+name: Desktop release (Linux)
 
 on:
   release:
@@ -11,15 +12,19 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to build and attach to (e.g. v1.21.36)
+        description: Release tag to build and attach to (e.g. v0.1.0)
         required: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: desktop-release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
 jobs:
-  windows:
-    runs-on: windows-latest
+  linux:
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -35,25 +40,97 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build the installer
-        shell: bash
-        run: ./gradlew --console=plain :desktopApp:packageExe
+      - name: Install Linux packaging prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build g++ dpkg-dev fakeroot binutils \
+            libasound2 libgtk-3-0 libgl1 file
 
       - name: Check the tag matches the build
-        id: exe
-        shell: bash
         run: |
-          exe=$(ls desktopApp/build/compose/binaries/main/exe/*.exe | head -1)
-          version=$(basename "$exe" .exe); version=${version#ReChord-}
-          echo "Built $exe (version $version) for tag $TAG"
-          if [ "v$version" != "$TAG" ]; then
-            echo "::error::The tag is $TAG but the build is $version. Bump desktopVersionCode or retag."
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag '$TAG' must look like v0.1.0."
             exit 1
           fi
-          echo "path=$exe" >> "$GITHUB_OUTPUT"
+          VERSION="${TAG#v}"
+          major_minor=$(sed -nE 's/^val sostenutoMajorMinor = "([^"]+)"/\1/p' desktopApp/build.gradle.kts | head -1)
+          version_code=$(sed -nE 's/^val desktopVersionCode = ([0-9]+)/\1/p' desktopApp/build.gradle.kts | head -1)
+          expected="$major_minor.$version_code"
+          if [ "$VERSION" != "$expected" ]; then
+            echo "::error::The tag is $TAG but the build is $expected. Bump desktopVersionCode or retag."
+            exit 1
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Building Sostenuto $VERSION for $TAG"
 
-      - name: Attach it to the release
-        shell: bash
+      - name: Run desktop and shared JVM tests
+        run: ./gradlew :desktopApp:test :shared:jvmTest :sharedUi:jvmTest --console=plain -q
+
+      - name: Build deb and app image
+        run: ./gradlew :desktopApp:packageDeb :desktopApp:createDistributable --console=plain -q
+
+      - name: Prepare deb
+        run: |
+          deb=$(ls desktopApp/build/compose/binaries/main/deb/*.deb | head -1)
+          cp "$deb" "Sostenuto-${VERSION}-linux-amd64.deb"
+          package=$(dpkg-deb -f "Sostenuto-${VERSION}-linux-amd64.deb" Package)
+          version=$(dpkg-deb -f "Sostenuto-${VERSION}-linux-amd64.deb" Version)
+          echo "deb package=$package version=$version"
+          if [ "$package" != "sostenuto" ]; then
+            echo "::error::Expected deb Package sostenuto, got $package."
+            exit 1
+          fi
+          if [[ "$version" != "$VERSION"* ]]; then
+            echo "::error::Expected deb Version starting with $VERSION, got $version."
+            exit 1
+          fi
+
+      - name: Download pinned appimagetool
+        run: |
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool-x86_64.AppImage"
+          # AppImageKit release 12 (pinned; the "continuous" tag moves):
+          # https://github.com/AppImage/AppImageKit/releases/download/12/appimagetool-x86_64.AppImage
+          curl -fsSL -o "$APPIMAGETOOL" \
+            https://github.com/AppImage/AppImageKit/releases/download/12/appimagetool-x86_64.AppImage
+          echo "d918b4df547b388ef253f3c9e7f6529ca81a885395c31f619d9aaf7030499a13  $APPIMAGETOOL" | sha256sum -c -
+          chmod +x "$APPIMAGETOOL"
+          echo "APPIMAGETOOL=$APPIMAGETOOL" >> "$GITHUB_ENV"
+
+      - name: Build AppImage
+        run: |
+          ./desktopApp/packaging/appimage.sh \
+            desktopApp/build/compose/binaries/main/app/Sostenuto \
+            "Sostenuto-${VERSION}-linux-x86_64.AppImage" \
+            "$APPIMAGETOOL"
+          test -x "Sostenuto-${VERSION}-linux-x86_64.AppImage"
+          file "Sostenuto-${VERSION}-linux-x86_64.AppImage"
+
+      - name: Verify artifacts
+        run: |
+          dpkg-deb -I "Sostenuto-${VERSION}-linux-amd64.deb"
+          file "Sostenuto-${VERSION}-linux-amd64.deb" "Sostenuto-${VERSION}-linux-x86_64.AppImage"
+          ls -lh "Sostenuto-${VERSION}-linux-amd64.deb" "Sostenuto-${VERSION}-linux-x86_64.AppImage"
+
+      - name: Attach them to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" "${{ steps.exe.outputs.path }}" --clobber
+        run: |
+          gh release upload "$TAG" \
+            "Sostenuto-${VERSION}-linux-amd64.deb" \
+            "Sostenuto-${VERSION}-linux-x86_64.AppImage" \
+            --clobber
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test-reports
+          path: |
+            desktopApp/build/test-results
+            desktopApp/build/reports/tests
+            shared/build/test-results
+            shared/build/reports/tests
+            sharedUi/build/test-results
+            sharedUi/build/reports/tests
+          if-no-files-found: ignore
