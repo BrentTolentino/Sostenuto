@@ -241,7 +241,7 @@ asset names here.
 
 The Linux release-page choice is unit-tested. Live verification is pending the first published
 release (Step 9): an installed 0.1.0 build should see no false update; with a newer release (or a
-forced `-Pbitchord.version=0.0.1` build) "Update now" should open the Sostenuto GitHub release
+forced `-Pbitchord.version=0.0.1` build) **Download** should open the Sostenuto GitHub release
 page in the default browser and never download an installer on Linux.
 
 ## Known limitations and Step 8 doc deltas

@@ -104,17 +104,20 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
 
 ## Where things stand (23 Dec 2026)
 
-- Sostenuto is a fresh fork based on Brio v1.22.3 (base commit `4565d173`). The Linux port is
-  implemented locally in Steps 1–7 (documentation charter, baseline/CI check, rebrand, Linux audio
-  backend, honest fidelity, window/tray/XDG, packaging/AUR/CI) and this Step 8 reconciles the docs;
-  Step 9 (0.1.0 release audit and release notes) is next. **No Sostenuto release has been
-  published yet.** The approved construction plan lives at `plans/sostenuto-linux-port.md` in the
-  working folder (untracked, not committed).
+- Sostenuto is a fresh fork based on Brio v1.22.3 (base commit `4565d173`). Steps 1–8 are
+  implemented locally (documentation charter, baseline/CI check, rebrand, Linux audio backend,
+  honest fidelity, window/tray/XDG, packaging/AUR/CI, and doc reconciliation), and Step 9's local
+  release audit and 0.1.0 release notes are prepared locally. **No Sostenuto release has been
+  tagged or published yet.** The approved construction plan lives at
+  `plans/sostenuto-linux-port.md` in the working folder (untracked, not committed).
 - Local verification: full JVM suite 869/869 passing (desktop 487, shared 240, sharedUi 142);
-  `createDistributable` and `packageDeb` build locally with the host tools. The Mint/CachyOS
-  host checks (window/tray/MPRIS, playback devices, deb install/remove, AppImage/PKGBUILD build
-  and `namcap`) and the GitHub release workflow run are pending the owner and recorded in
-  `docs/testing/linux-*.md`.
+  `createDistributable` and `packageDeb` build locally with the host tools. The Step 9 local
+  audit has no FAIL; its checklist and ordered owner release actions are in
+  [docs/testing/linux-release-0.1.0.md](testing/linux-release-0.1.0.md). Release notes are at
+  [docs/releases/sostenuto-v0.1.0.md](releases/sostenuto-v0.1.0.md). The Mint/CachyOS host checks
+  (window/tray/MPRIS, playback devices, deb install/remove, AppImage/PKGBUILD build, `namcap`),
+  the GitHub release workflow, publishing and the AUR submission are pending the owner and
+  recorded in `docs/testing/linux-*.md`.
 - Known limits (0.1.0):
   - A direct `hw:` ALSA device may return EBUSY when PipeWire/PulseAudio holds the card;
     Sostenuto falls back to the system mixer and labels it honestly. No native PipeWire client
@@ -135,6 +138,10 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
   - AUR pipeline: the source tarball checksum is `TODO` until the `v0.1.0` tag exists (run
     `updpkgsums`, then `makepkg --printsrcinfo > .SRCINFO`); the package is not submitted to the
     AUR yet.
+  - In the **Update available** dialog on Linux the confirm button reads **Download** and
+    opens the Sostenuto release page; it never installs in place. An installed 0.1.0 build
+    should show no false prompt while 0.1.0 is latest; live verification of a newer release is
+    pending the next release.
   - x86_64 only.
 
 ## Upstream sync
@@ -169,5 +176,5 @@ cherry-picked yet — evaluate commits against the policy's protected-file map f
 - Packaging and CI: `desktopApp/build.gradle.kts` (`nativeDistributions`),
   `desktopApp/packaging/appimage.sh`, `packaging/aur/PKGBUILD`,
   `.github/workflows/desktop-check.yml`, `.github/workflows/desktop-release.yml`.
-- Evidence from testing on Mint and CachyOS: `docs/testing/linux-baseline.md`,
+- Linux evidence and release checklist: `docs/testing/linux-baseline.md`,
   `linux-audio.md`, `linux-desktop.md`, `linux-packaging.md`, `linux-release-0.1.0.md`.

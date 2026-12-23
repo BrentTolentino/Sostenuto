@@ -70,7 +70,7 @@ from `DesktopApp.kt`:
 2. It strips the `v` from `tag_name` and compares it with `bitchord.version` (numeric, dot by dot;
    drafts are skipped; a `-beta` current version is older than the same release).
 3. If a newer release has an asset matching this platform (`Sostenuto-...AppImage` or
-   `...-linux-amd64.deb` on Linux), the dialog shows "Update available". On Linux, "Update now"
+   `...-linux-amd64.deb` on Linux), the dialog shows "Update available". On Linux, **Download**
    opens only the release page (`manualUpdateUrl(update, isLinux)`) and never runs an installer;
    the user upgrades through `.deb`/AUR/AppImage as they installed it. If no asset matches, the
    release page still opens.
@@ -156,7 +156,7 @@ Before publishing, confirm each item on the built files, not just in the source:
 - [ ] **Both audio paths:** system mixer works out of the box and never claims bit-perfect;
       direct `hw:` falls back honestly with a logged reason when the card is busy (EBUSY).
 - [ ] **Update check:** an installed build sees the new release as latest with no false prompt;
-      on Linux "Update now" opens the GitHub release page.
+      on Linux **Download** opens the GitHub release page.
 - [ ] Release notes at `docs/releases/sostenuto-v<ver>.md` follow the Release Notes Standard.
 - [ ] Evidence is recorded in `docs/testing/linux-release-0.1.0.md` (or the matching release file).
 
@@ -168,5 +168,5 @@ Run a build with a version forced low against the real latest release:
 ./gradlew :desktopApp:run "-Pbitchord.version=0.0.1"
 ```
 
-The "Update available" dialog should appear and "Update now" should open the Sostenuto release
+The "Update available" dialog should appear and **Download** should open the Sostenuto release
 page. Run it with the current published version and it should not.

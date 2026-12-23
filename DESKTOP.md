@@ -104,10 +104,10 @@ Playback goes through `DesktopAudioSink`. Linux offers two paths:
   `https://api.github.com/repos/BrentTolentino/Sostenuto/releases?per_page=10`, ignores drafts,
   and compares the newest release with the running version (`-Dbitchord.version`, fallback
   `0.1.0`).
-- On Linux an update is not installed in place (`canInstall = false`): "Update now" calls
-  `manualUpdateUrl(update, isLinux)`, which returns only the release page URL on Linux, so the
-  user upgrades through their package manager (`.deb`, AUR) or by downloading the AppImage. Other
-  platforms keep `downloadUrl ?: releaseUrl`.
+- On Linux an update is not installed in place (`canInstall = false`): the confirm button reads
+  **Download** and calls `manualUpdateUrl(update, isLinux)`, which returns only the release page
+  URL on Linux, so the user upgrades through their package manager (`.deb`, AUR) or by
+  downloading the AppImage. Other platforms keep `downloadUrl ?: releaseUrl`.
 - Every URL goes through `isTrustedReleaseUrl(url)` (`java.net.URI`; `https`, host `github.com`,
   port `-1`, path exactly `/BrentTolentino/Sostenuto/releases` or below it, no `..`). The Windows
   installer path additionally requires `/releases/download/` and a `.exe` suffix. Rejected pages

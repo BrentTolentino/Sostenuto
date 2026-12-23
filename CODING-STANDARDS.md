@@ -125,9 +125,10 @@ Status:
 7. Updates point at Sostenuto releases. `isTrustedReleaseUrl(url)` accepts only
    `https://github.com/BrentTolentino/Sostenuto/releases` pages below that path (no `..`), parsed
    with `java.net.URI`; installer downloads additionally require `/releases/download/` and a
-   `.exe` suffix. Linux cannot install in place (`canInstall = false`) and "Update now" opens
-   only the release page via `manualUpdateUrl(update, isLinux)`; temporary downloads use the
-   `sostenuto-update-` prefix; the rejection message is "Not a Sostenuto release file".
+   `.exe` suffix. Linux cannot install in place (`canInstall = false`) and the **Download**
+   button opens only the release page via `manualUpdateUrl(update, isLinux)`; temporary
+   downloads use the `sostenuto-update-` prefix; the rejection message is "Not a Sostenuto
+   release file".
 8. Linux audio backends:
    - System mixer: existing Java Sound `SourceDataLine` through ALSA `default`
      (PipeWire/PulseAudio); label "System mixer (PipeWire/PulseAudio)".
@@ -277,7 +278,7 @@ The project is ready for a Sostenuto release when these are true:
   availability, both audio paths are checked, and labels are truthful;
 - CachyOS: the AppImage runs; the AUR `PKGBUILD` builds with `makepkg -si` and passes `namcap`;
   Wayland behavior is noted;
-- the update check points at Sostenuto releases, and "Update now" on Linux opens the release page;
+- the update check points at Sostenuto releases, and **Download** on Linux opens the release page;
 - docs, `docs/HANDOFF.md`, and `docs/testing/linux-*.md` evidence are current; release notes at
   `docs/releases/sostenuto-v<ver>.md` follow the Release Notes Standard;
 - the owner pushes `main` and the tag, publishes the GitHub release with the `.deb` and AppImage
