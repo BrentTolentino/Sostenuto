@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Renders Sostenuto's original artwork from the geometry below. Node built-ins only (fs, zlib).
 //
-// The mark is a deep indigo rounded-square field with a warm amber continuous-stroke "S" that
+// The mark is a deep indigo rounded-square field with a deep emerald continuous-stroke "S" that
 // ends in a note-head dot. docs/branding/sostenuto-icon.svg documents the same geometry; this
 // script is the single source of truth and writes every PNG, ICO and ICNS asset.
 //
@@ -19,7 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 
 const COLORS = {
   field: [0x1b, 0x1f, 0x3a],
-  mark: [0xf2, 0xa9, 0x3b],
+  mark: [0x04, 0x78, 0x57],
 };
 
 // The mark, in a 256 x 256 logical square.

@@ -23,9 +23,9 @@ flags as recorded in the port plan's mutation log.
 - `AppIcon.ico` carries 16/32/48/256 PNG entries and `AppIcon.icns` carries 11 PNG chunks from
   the same master design.
 - The generated logo, tray icon, wordmark and documentation icon were visually inspected.
-  The wordmark is a lowercase geometric "sostenuto" logotype in the same amber-on-neutral
-  scheme, sized to the existing 386×144 image box; every UI label still spells the app name
-  "Sostenuto".
+  The wordmark is a lowercase geometric "sostenuto" logotype in deep emerald `#047857` beside
+  the deep indigo `#1B1F3A` tile, sized to the existing 386×144 image box; every UI label still
+  spells the app name "Sostenuto".
 - Upstream branding files removed: `Banner.png`, `Logo.png`, `ReChordIcon.svg`,
   `desktopApp/packaging/icons/brio-source.png`,
   `desktopApp/packaging/icons/brio-wordmark.webp`, `docs/brio-icon.png`.
@@ -107,6 +107,19 @@ described below.
    `Software\Sostenuto` / product name `Sostenuto`; the "Buy me a coffee" support link was left
    intact; icon master rendering uses 16× supersampling; and the wordmark uses the lowercase
    geometric logotype noted above.
+
+### Post-audit accent update (2026-12-23)
+
+After the owner validated the app on i3 and requested an emerald logo, the accent changed from
+amber `#F2A93B` to deep emerald `#047857` in `tools/branding/render-icons.mjs` and
+`docs/branding/sostenuto-icon.svg`. The deep indigo field `#1B1F3A` is unchanged. The wordmark
+tile mark and lettering both use the shared accent, and the in-app
+`sharedUi/src/commonMain/composeResources/drawable/ic_logo.xml` vector stays white as requested.
+`node tools/branding/render-icons.mjs` regenerated all raster assets, `--check` still reports the
+same 144/644 tray ink counts, the emerald-on-indigo icon and wordmark were visually inspected,
+and `packaging/aur/sostenuto.png` was replaced with the new `AppIcon.png` (sha256
+`9739d85053ebb6d80b57559062da8ce359c248bb2bd305304ffcc864067c1380`), with the PKGBUILD,
+`.SRCINFO`, and packaging/release testing docs updated to match.
 
 ### Not verified in the container
 

@@ -153,7 +153,7 @@ launch remain `[HOST]`/CI checks.
 - `packaging/aur/sostenuto.desktop`:
   `c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e`.
 - `packaging/aur/sostenuto.png`:
-  `b852c995c891497f6ffd8efd5b3d874b8d9eb826b94717a716fdcd43efed3eab` (identical to
+  `9739d85053ebb6d80b57559062da8ce359c248bb2bd305304ffcc864067c1380` (identical to
   `desktopApp/packaging/icons/AppIcon.png`).
 - **The AUR source tarball checksum is the placeholder `TODO` in `packaging/aur/PKGBUILD` and
   `.SRCINFO`.** It must be replaced in Step 9 after the `v0.1.0` tag exists: run `updpkgsums` in

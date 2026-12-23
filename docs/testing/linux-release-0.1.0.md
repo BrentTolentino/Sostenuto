@@ -101,7 +101,7 @@ tagged or published yet, and the AUR package is not submitted yet. Release notes
   `docs/branding/sostenuto-icon.svg`, `tools/branding/render-icons.mjs`, and
   `packaging/aur/sostenuto.{desktop,png}`.
 - Checksums: `packaging/aur/sostenuto.png` matches the PKGBUILD entry
-  (`b852c995c891497f6ffd8efd5b3d874b8d9eb826b94717a716fdcd43efed3eab`), as does
+  (`9739d85053ebb6d80b57559062da8ce359c248bb2bd305304ffcc864067c1380`), as does
   `desktopApp/packaging/icons/AppIcon.png`; `sostenuto.desktop` matches its PKGBUILD entry
   (`c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e`).
 
@@ -370,6 +370,33 @@ Ordered steps:
 7. **Update this audit file and `docs/HANDOFF.md`** with the pushed tag/release/AUR links and
    any owner host results, commit locally, and push `main` again if a post-release docs commit
    is made.
+
+## Post-audit addendum (2026-12-23): emerald logo accent
+
+After the audit and a live validation on i3, the owner asked for an emerald green logo for now,
+choosing option A (S/dot accent only), shade `#047857`, with the in-app `ic_logo.xml` vector
+staying white.
+
+- `tools/branding/render-icons.mjs` `COLORS.mark` changed from amber `[0xf2, 0xa9, 0x3b]`
+  (`#F2A93B`) to deep emerald `[0x04, 0x78, 0x57]` (`#047857`); the deep indigo field
+  `#1B1F3A` is unchanged, and `docs/branding/sostenuto-icon.svg` was updated to match. The
+  wordmark uses `COLORS.mark` for both the tile S/dot and its lettering, so both are emerald.
+- Regenerated `desktopApp/src/main/composeResources/drawable/{logo,tray_icon,wordmark}.png`,
+  `desktopApp/packaging/icons/AppIcon.{png,ico,icns}`, and `docs/sostenuto-icon.png`; copied the
+  new `AppIcon.png` to `packaging/aur/sostenuto.png`.
+- `node tools/branding/render-icons.mjs --check` passed with unchanged tray ink counts
+  (`144`/`644`); the logo, tray icon, wordmark and documentation icon were visually inspected.
+  `sharedUi/src/commonMain/composeResources/drawable/ic_logo.xml` remains white and unchanged.
+- Updated the `sostenuto.png` sha256 to
+  `9739d85053ebb6d80b57559062da8ce359c248bb2bd305304ffcc864067c1380` in `packaging/aur/PKGBUILD`,
+  `packaging/aur/.SRCINFO`, `docs/testing/linux-packaging.md` and this file; both PKGBUILD
+  checksums now match their files (`sostenuto.desktop` unchanged at
+  `c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e`).
+- `docs/testing/linux-branding.md` records the recolor; all 127 relative Markdown links
+  still resolve.
+- Full JVM suite after the recolor: `BUILD SUCCESSFUL` — `:desktopApp:test` 487/487 executed
+  (0 failures/errors, 81 classes), `:shared:jvmTest` 240 and `:sharedUi:jvmTest` 142 up-to-date
+  from green cached runs (869/869 total, 0 failures).
 
 ## Rollback and known limits during release
 
