@@ -184,6 +184,7 @@ private fun desktopMain() = application {
     ) {
         val composeWindow = window
         val openingSize = remember { state.size }
+        val uiScale by DesktopAppearanceSettings.uiScale.collectAsState()
         LaunchedEffect(composeWindow) {
             DesktopWindowVisibility.attachWindow(composeWindow)
             // Minimizing hands over to the mini player; see [DesktopMiniPlayer].
@@ -207,23 +208,28 @@ private fun desktopMain() = application {
             }
             // AWT sizes a window in the same scaled units as Compose's dp, so they go over as they
             // are; multiplying by the display scale again opened a 125% screen's window bigger than
-            // the screen, running off its right and bottom edges.
-            composeWindow.minimumSize = Dimension(MIN_WINDOW_WIDTH_DP.roundToInt(), MIN_WINDOW_HEIGHT_DP.roundToInt())
+            // the screen, running off its right and bottom edges. The chosen interface size does
+            // widen the minimum, though, so the controls it enlarges stay usable.
+            val config = composeWindow.graphicsConfiguration
+            val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
+            val usable = config.bounds.let {
+                Dimension(it.width - insets.left - insets.right, it.height - insets.top - insets.bottom)
+            }
+            val minimum = DesktopUiScale.minimumSize(MIN_WINDOW_WIDTH_DP, MIN_WINDOW_HEIGHT_DP, uiScale, usable)
+            composeWindow.minimumSize = minimum
             // Setting AWT's minimum during the first composition can resize the native peer to
             // that minimum without updating Compose's state. Compose would then keep laying out a
             // 1220dp surface inside a 900dp window, cropping the right edge and putting its resize
             // boundary off-screen until a maximize/restore cycle synchronised the two. Re-assert
-            // the requested opening size on the native peer so both layers start in agreement,
-            // never larger than the screen's free area.
-            val config = composeWindow.graphicsConfiguration
-            val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
-            val usable = config.bounds.let {
-                Dimension(it.width - insets.left - insets.right, it.height - insets.top - insets.bottom)
+            // the fitted opening size on the native peer and update Compose's recorded size with
+            // it so both layers start in agreement, never larger than the screen's free area.
+            val openingWidth = openingSize.width.value.roundToInt()
+            val openingHeight = openingSize.height.value.roundToInt()
+            val fitted = DesktopUiScale.fittedSize(openingWidth, openingHeight, minimum, usable)
+            composeWindow.size = fitted
+            if (fitted.width != openingWidth || fitted.height != openingHeight) {
+                state.size = DpSize(fitted.width.dp, fitted.height.dp)
             }
-            composeWindow.size = Dimension(
-                openingSize.width.value.roundToInt().coerceAtMost(usable.width),
-                openingSize.height.value.roundToInt().coerceAtMost(usable.height),
-            )
             val nativeFrame = DesktopPlatform.isWindows && DesktopWindowsFrame.install(DesktopIdentity.APP_NAME)
             if (remembered?.maximized != false && !DesktopWindowMode.maximized.value) {
                 if (!DesktopWindowsFrame.toggleMaximize()) DesktopWindowMode.toggleMaximized()
@@ -273,6 +279,36 @@ private fun desktopMain() = application {
             )
         }
         val iconified by DesktopMiniPlayer.mainIconified.collectAsState()
+        LaunchedEffect(composeWindow, uiScale, state.placement) {
+            val config = composeWindow.graphicsConfiguration ?: return@LaunchedEffect
+            val insets = Toolkit.getDefaultToolkit().getScreenInsets(config)
+            val usable = config.bounds.let {
+                Dimension(it.width - insets.left - insets.right, it.height - insets.top - insets.bottom)
+            }
+            val work = Rectangle(config.bounds.x + insets.left, config.bounds.y + insets.top, usable.width, usable.height)
+            val minimum = DesktopUiScale.minimumSize(
+                MIN_WINDOW_WIDTH_DP,
+                MIN_WINDOW_HEIGHT_DP,
+                uiScale,
+                usable,
+            )
+            composeWindow.minimumSize = minimum
+            // Keep a normal-sized window at least as large as a higher interface size needs, so
+            // the window and Compose's recorded size stay in agreement, and pull it back inside
+            // the work area if growing it would have pushed it off the screen's edge.
+            if (state.placement == WindowPlacement.Floating && !state.isMinimized) {
+                val width = state.size.width.value.roundToInt()
+                val height = state.size.height.value.roundToInt()
+                val fitted = DesktopUiScale.fittedSize(width, height, minimum, usable)
+                if (fitted.width != width || fitted.height != height) {
+                    val x = composeWindow.x.coerceIn(work.x, (work.x + work.width - fitted.width).coerceAtLeast(work.x))
+                    val y = composeWindow.y.coerceIn(work.y, (work.y + work.height - fitted.height).coerceAtLeast(work.y))
+                    composeWindow.setBounds(x, y, fitted.width, fitted.height)
+                    state.size = DpSize(fitted.width.dp, fitted.height.dp)
+                    state.position = WindowPosition(x.dp, y.dp)
+                }
+            }
+        }
         CompositionLocalProvider(
             LocalDesktopWindowActions provides actions,
             LocalDesktopWindowScope provides this,
@@ -291,7 +327,9 @@ private fun desktopMain() = application {
                 LocalReduceMotion provides (reduceMotion || !animations),
                 LocalPointerHover provides hoverEffects,
             ) {
-                TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
+                ScaledInterface(uiScale) {
+                    TrackTyping { DesktopFileDrop(onFiles = { DesktopKeys.playFiles(it) }) { BitChordDesktopApp() } }
+                }
             }
         }
     }

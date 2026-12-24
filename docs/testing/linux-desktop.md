@@ -194,6 +194,62 @@ cat "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs"
   controller).
 - Without a StatusNotifier watcher there is no tray icon; closing with close-to-tray enabled
   minimizes instead of hiding (Ctrl+Q still quits).
+- On a monitor too small for the chosen interface size (for example 200% on 1366×768), the
+  main window's floor is capped to the screen, so fixed-height dialogs can clip; lowering the
+  interface size resolves it. The mini player scales itself down to fit its monitor.
+
+## Linux Mint mini-player crash and interface size (24 Dec 2026)
+
+Owner report on Linux Mint Cinnamon: the mini player did not appear and the process died with
+`SIGSEGV` (`exit 134`) about 68 seconds into playback. Both `hs_err_pid*.log` files from the
+owner's host (untracked, not committed) show the crash on the AWT event thread inside Skia's
+OpenGL flush on NVIDIA driver `535.309.01`, right as the mini player's second transparent
+Compose window was being created. The main window had been drawing with OpenGL without trouble.
+
+What changed:
+
+- `DesktopRenderApi.kt` (new): the mini player's `ComposeWindow` is built with
+  `skiko.renderApi=SOFTWARE_FAST` for the duration of its construction, then the previous
+  property value is restored (including when construction fails). Skiko maps `SOFTWARE_FAST` on
+  Linux to `LinuxSoftwareRedrawer` (a raster X11 surface that supports transparent windows); the
+  main window keeps OpenGL. An explicit `SKIKO_RENDER_API` environment variable or
+  `skiko.renderApi` system property is respected and never overwritten. The choice is logged as
+  `graphics: mini player drawn in software`.
+- `DesktopUiScale.kt` (new) and `DesktopAppearanceSettings.kt`: a persisted `ui_scale`
+  preference (80%–200%, 5% steps, default 100%, out-of-range/corrupt values clamped) with live
+  preview and reset.
+- `Main.kt` and `DesktopMiniPlayer.kt`: both Compose surfaces are wrapped in `ScaledInterface`,
+  which scales `LocalDensity` over the window's own density/font scale. The main window's
+  minimum size scales with the setting and is capped to the monitor's usable area; the window
+  is fitted to that minimum (and to the screen) and Compose's recorded size is updated with it,
+  so a larger interface size does not leave a stale surface size. The mini player's window size
+  and remembered corner scale with it, kept anchored to its bottom-right; its window is clamped
+  to the monitor's work area and its scale is reduced if the chosen size would not fit.
+- `DesktopApp.kt`: Appearance now has an **Interface size** slider with a percentage readout and
+  a **Reset interface size** button when it is not 100%; `SettingsSlider` accepts its own
+  save-on-release callback instead of always saving the glass values.
+
+Local checks (`[LOCAL]`, headless container; no display or window manager):
+
+- Unit tests `DesktopRenderApiTest` (8) and `DesktopUiScaleTest` (10) — 18/18 pass in the
+  container (`./gradlew :desktopApp:test --tests "com.music.bitchord.desktop.DesktopRenderApiTest"
+  --tests "com.music.bitchord.desktop.DesktopUiScaleTest" --console=plain --max-workers=2
+  -Dorg.gradle.jvmargs="-Xmx2200m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8"
+  -Pkotlin.compiler.execution.strategy=in-process`; run without `--offline` because the Android
+  Gradle plugin is not cached here).
+- Full `:desktopApp:test` module: 505 tests, 0 failed, 0 errors, 0 skipped (a first attempt was
+  stopped by the container's memory limit and the same command passed on retry).
+- On-screen Mint Cinnamon verification is still required (`[HOST]` — PENDING owner):
+  1. Start `./gradlew :desktopApp:run`, play a song, then minimize or close the main window.
+     Confirm the mini player appears and stays on screen with no `SIGSEGV`, and that
+     `~/.local/state/sostenuto/desktop.log` contains `graphics: mini player drawn in software`.
+  2. Check the mini player's transparency, drag, hover buttons, look switch, restore and quit.
+  3. Open Settings → Appearance, set **Interface size** to 125%, 150% and 175%; confirm text,
+     buttons, panels and dialogs scale live, the main window minimum size keeps controls usable,
+     and the mini player scales too. Restart once to confirm the choice is remembered, then use
+     **Reset interface size** to return to 100%.
+  4. Try a smaller window and a maximized window at 150%, and confirm the **Ctrl+Q** / close /
+     tray behaviour is unchanged.
 
 ## Status summary
 
@@ -203,5 +259,7 @@ cat "${XDG_CONFIG_HOME:-$HOME/.config}/user-dirs.dirs"
 | XDG parser/resolver unit tests (`DesktopXdgDirsTest`) | PASS (13/13 POSIX; 13/13 under `C.UTF-8`) | PENDING owner |
 | Existing lifecycle/notifier/folder tests unchanged | PASS (`DesktopMacFrameTest` 6, `DesktopStatusNotifierRestartTest` 2, `DesktopLocalFoldersTest` 3) | PENDING owner |
 | Full JVM suite | PASS (867/867: desktop 485, shared 240, sharedUi 142) | PENDING owner |
+| Mini-player renderer and interface-size unit tests | PASS (18/18: `DesktopRenderApiTest` 8, `DesktopUiScaleTest` 10) | PENDING owner on screen |
+| Full `:desktopApp:test` module | PASS (505/505, 0 skipped) | PENDING owner on screen |
 | Window/tray/fullscreen/raise/MPRIS matrix | NOT POSSIBLE (no display/D-Bus) | PENDING owner |
 | XDG user dirs on screen/filesystem | PASS (parsers, temp dirs) | PENDING owner |

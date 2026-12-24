@@ -133,14 +133,62 @@ internal object DesktopMiniPlayer {
         persistence.saveString(CORNER_KEY, "${at.x + size.width},${at.y + size.height}")
     }
 
+    /** The usable part of [device]'s screen, without taskbars or panels. */
+    fun workArea(
+        device: java.awt.GraphicsDevice =
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice,
+    ): java.awt.Rectangle {
+        val config = device.defaultConfiguration
+        val bounds = config.bounds
+        val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+        return java.awt.Rectangle(
+            bounds.x + insets.left,
+            bounds.y + insets.top,
+            (bounds.width - insets.left - insets.right).coerceAtLeast(1),
+            (bounds.height - insets.top - insets.bottom).coerceAtLeast(1),
+        )
+    }
+
+    /** The work area of the screen holding the remembered corner, or the primary screen's. */
+    fun workAreaForSavedCorner(): java.awt.Rectangle {
+        val saved = savedCorner() ?: return workArea()
+        val screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+            .firstOrNull { it.defaultConfiguration.bounds.contains(saved.first - 1, saved.second - 1) }
+            ?: return workArea()
+        return workArea(screen)
+    }
+
+    /** Top-left for a window of [size] placed by its bottom-right corner, kept inside [work]. */
+    fun cornerFor(
+        right: Int,
+        bottom: Int,
+        size: java.awt.Dimension,
+        work: java.awt.Rectangle,
+    ): java.awt.Point {
+        val maxX = (work.x + work.width - size.width).coerceAtLeast(work.x)
+        val maxY = (work.y + work.height - size.height).coerceAtLeast(work.y)
+        return java.awt.Point(
+            (right - size.width).coerceIn(work.x, maxX),
+            (bottom - size.height).coerceIn(work.y, maxY),
+        )
+    }
+
     /** Top-left for a window of [size]: its remembered corner, if still on a screen, else the screen's. */
-    fun startingCorner(size: java.awt.Dimension): java.awt.Point {
-        val work = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    fun startingCorner(
+        size: java.awt.Dimension,
+        work: java.awt.Rectangle = workAreaForSavedCorner(),
+    ): java.awt.Point {
+        val corner = savedCorner()?.takeIf { saved ->
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+                .any { it.defaultConfiguration.bounds.contains(saved.first - 1, saved.second - 1) }
+        }
+        val (right, bottom) = corner ?: ((work.x + work.width) to (work.y + work.height))
+        return cornerFor(right, bottom, size, work)
+    }
+
+    private fun savedCorner(): Pair<Int, Int>? {
         val saved = persistence.string(CORNER_KEY, "").split(',').mapNotNull { it.toIntOrNull() }
-        val onScreen = saved.size == 2 && java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
-            .any { it.defaultConfiguration.bounds.contains(saved[0] - 1, saved[1] - 1) }
-        val (right, bottom) = if (onScreen) saved[0] to saved[1] else (work.x + work.width) to (work.y + work.height)
-        return java.awt.Point(right - size.width, bottom - size.height)
+        return if (saved.size == 2) saved[0] to saved[1] else null
     }
 
     private const val CORNER_KEY = "mini_player_corner"
@@ -188,44 +236,71 @@ internal fun DesktopMiniPlayerWindow(mainVisible: Boolean) {
             else DesktopWindowVisibility.quit()
         }
     }
-    val pixels = style.size + DpSize(SHADOW * 2, SHADOW * 2)
+    val uiScale by DesktopAppearanceSettings.uiScale.collectAsState()
+    val workArea = remember(style, uiScale) { DesktopMiniPlayer.workAreaForSavedCorner() }
+    val workSize = remember(workArea) { java.awt.Dimension(workArea.width, workArea.height) }
+    val baseWidth = style.size.width.value + SHADOW.value * 2
+    val baseHeight = style.size.height.value + SHADOW.value * 2
+    // Shrinks the panel if the chosen size would not fit the screen it opens on.
+    val panelScale = DesktopUiScale.fitScale(uiScale, baseWidth, baseHeight, workSize)
+    val windowSize = remember(style, uiScale, workSize) {
+        DesktopUiScale.windowSize(baseWidth, baseHeight, panelScale, workSize)
+    }
     // The low-level window, for what the ordinary one only sets after it is on screen: a tool
     // window has no taskbar button of its own, which is what a second "Sostenuto" there would be.
     Window(
         visible = true,
         create = {
-            ComposeWindow().apply {
-                type = java.awt.Window.Type.UTILITY
-                isUndecorated = true
-                isTransparent = true
-                isResizable = false
-                isAlwaysOnTop = true
-                title = DesktopIdentity.APP_NAME
-                setSize(pixels.width.value.toInt(), pixels.height.value.toInt())
-                location = DesktopMiniPlayer.startingCorner(size)
-                addComponentListener(object : java.awt.event.ComponentAdapter() {
-                    override fun componentMoved(e: java.awt.event.ComponentEvent) {
-                        if (isShowing) DesktopMiniPlayer.rememberCorner(location, size)
-                    }
-                })
-                addWindowListener(object : java.awt.event.WindowAdapter() {
-                    override fun windowClosing(e: java.awt.event.WindowEvent) = close()
-                })
+            // On Linux the panel is drawn without OpenGL; see [DesktopRenderApi].
+            DesktopRenderApi.withMiniPlayerWindow {
+                ComposeWindow().apply {
+                    type = java.awt.Window.Type.UTILITY
+                    isUndecorated = true
+                    isTransparent = true
+                    isResizable = false
+                    isAlwaysOnTop = true
+                    title = DesktopIdentity.APP_NAME
+                    setSize(windowSize.width, windowSize.height)
+                    location = DesktopMiniPlayer.startingCorner(windowSize, workArea)
+                    addComponentListener(object : java.awt.event.ComponentAdapter() {
+                        override fun componentMoved(e: java.awt.event.ComponentEvent) {
+                            val source = e.component
+                            if (isShowing) {
+                                DesktopMiniPlayer.rememberCorner(location, java.awt.Dimension(source.width, source.height))
+                            }
+                        }
+                    })
+                    addWindowListener(object : java.awt.event.WindowAdapter() {
+                        override fun windowClosing(e: java.awt.event.WindowEvent) = close()
+                    })
+                }
             }
         },
         dispose = { it.dispose() },
         update = { window ->
-            val width = pixels.width.value.toInt()
-            val height = pixels.height.value.toInt()
+            val width = windowSize.width
+            val height = windowSize.height
             if (window.width != width || window.height != height) {
-                // Grows and shrinks about its bottom-right corner, the one pinned to the screen's.
-                window.setBounds(window.x + window.width - width, window.y + window.height - height, width, height)
+                // Grows and shrinks about its bottom-right corner, the one pinned to the screen's,
+                // kept inside the work area of the screen it is on.
+                val screenWork = runCatching {
+                    DesktopMiniPlayer.workArea(window.graphicsConfiguration.device)
+                }.getOrDefault(workArea)
+                val corner = DesktopMiniPlayer.cornerFor(
+                    window.x + window.width,
+                    window.y + window.height,
+                    windowSize,
+                    screenWork,
+                )
+                window.setBounds(corner.x, corner.y, width, height)
             }
         },
     ) {
-        MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
-            WindowDraggableArea(Modifier.fillMaxSize().padding(SHADOW)) {
-                MiniPlayerSurface(playing, style, onRestore = restore, onClose = close)
+        ScaledInterface(panelScale) {
+            MaterialTheme(colorScheme = desktopColorScheme(), typography = desktopTypography()) {
+                WindowDraggableArea(Modifier.fillMaxSize().padding(SHADOW)) {
+                    MiniPlayerSurface(playing, style, onRestore = restore, onClose = close)
+                }
             }
         }
     }

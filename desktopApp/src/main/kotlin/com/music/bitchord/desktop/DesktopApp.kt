@@ -6789,6 +6789,20 @@ private fun DesktopSettingsScreen(
                         reduceDynamicBlur,
                         DesktopAppearanceSettings::setReduceDynamicBlur,
                     )
+                    val uiScale by DesktopAppearanceSettings.uiScale.collectAsState()
+                    SettingsSlider(
+                        "Interface size",
+                        "Makes text, buttons and panels larger or smaller across Sostenuto",
+                        uiScale,
+                        "${DesktopUiScale.percent(uiScale)}%",
+                        range = DesktopUiScale.MIN..DesktopUiScale.MAX,
+                        onChangeFinished = DesktopAppearanceSettings::saveUiScale,
+                    ) { DesktopAppearanceSettings.previewUiScale(it) }
+                    if (DesktopUiScale.percent(uiScale) != DesktopUiScale.percent(DesktopUiScale.DEFAULT)) {
+                        if (settingsRowVisible("Reset interface size", "Back to 100%")) {
+                            TextButton(onClick = DesktopAppearanceSettings::resetUiScale) { Text("Reset interface size") }
+                        }
+                    }
                     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
                     SettingsToggle(
                         DesktopStrings["d_liquid_glass", "Liquid glass"],
@@ -8690,6 +8704,7 @@ private fun SettingsSlider(
     value: Float,
     valueLabel: String,
     range: ClosedFloatingPointRange<Float> = 0f..1f,
+    onChangeFinished: () -> Unit = DesktopAppearanceSettings::saveGlass,
     onChange: (Float) -> Unit,
 ) {
     if (!settingsRowVisible(title, subtitle)) return
@@ -8704,7 +8719,7 @@ private fun SettingsSlider(
         DesktopBareSlider(
             value = value,
             onValueChange = onChange,
-            onValueChangeFinished = DesktopAppearanceSettings::saveGlass,
+            onValueChangeFinished = onChangeFinished,
             valueRange = range,
             modifier = Modifier.fillMaxWidth(),
         )

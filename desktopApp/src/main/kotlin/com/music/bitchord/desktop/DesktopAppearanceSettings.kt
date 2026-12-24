@@ -21,6 +21,26 @@ internal object DesktopAppearanceSettings {
     private val _liquidGlass = flag(KEY_LIQUID_GLASS, true)
     private val _panels = flag(KEY_PANELS, true)
     private val _grain = flag(KEY_GRAIN, true)
+    private val _uiScale = MutableStateFlow(
+        DesktopUiScale.clamp(DesktopPersistence().float(KEY_UI_SCALE, DesktopUiScale.DEFAULT)),
+    )
+
+    /** How large the interface is drawn: 1 is 100%, 1.5 is 150%. */
+    val uiScale: StateFlow<Float> = _uiScale
+
+    /** Adjusts the interface size live, in 5% steps; [saveUiScale] stores it once the slider is let go. */
+    fun previewUiScale(value: Float) {
+        _uiScale.value = DesktopUiScale.snap(value)
+    }
+
+    fun saveUiScale() {
+        DesktopPersistence().saveFloat(KEY_UI_SCALE, _uiScale.value)
+    }
+
+    fun resetUiScale() {
+        _uiScale.value = DesktopUiScale.DEFAULT
+        DesktopPersistence().remove(KEY_UI_SCALE)
+    }
 
     /** A fine grain drawn over the page background. */
     val grain: StateFlow<Boolean> = _grain
@@ -119,6 +139,7 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_LIQUID_GLASS = "liquid_glass"
     internal const val KEY_PANELS = "panel_layout"
     internal const val KEY_GRAIN = "grain_texture"
+    internal const val KEY_UI_SCALE = "ui_scale"
     internal const val KEY_GLASS_BLUR = "glass_blur"
     internal const val KEY_GLASS_TINT = "glass_tint"
     internal const val KEY_GLASS_SHINE = "glass_shine"
