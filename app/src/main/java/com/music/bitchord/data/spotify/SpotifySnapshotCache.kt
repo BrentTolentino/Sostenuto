@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.AtomicFile
 import android.util.Log
+import com.music.bitchord.data.isYoutubeRateLimited
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
@@ -33,6 +34,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -55,7 +57,7 @@ object SpotifySnapshotCache {
     private const val MAX_DISK_BYTES = 48L * 1024 * 1024
     private const val MAX_SNAPSHOT_BYTES = 16L * 1024 * 1024
     private const val DEFAULT_MAX_MEMORY_ENTRIES = 16
-    private const val MATCH_PARALLELISM = 4
+    private const val MATCH_PARALLELISM = 2
     private const val UI_FLUSH_INTERVAL_MS = 350L
     private const val UI_FLUSH_BATCH_SIZE = 12
     private const val DISK_CHECKPOINT_BATCH = 50
@@ -569,6 +571,7 @@ object SpotifySnapshotCache {
             if (merged.pendingIndices.isEmpty()) return
 
             val gate = Semaphore(MATCH_PARALLELISM)
+            val paused = AtomicBoolean(false)
             val sinceLastEmit = AtomicInteger(0)
             val sinceLastDisk = AtomicInteger(0)
             val lastEmitAt = AtomicLong(SystemClock.elapsedRealtime())
@@ -578,17 +581,20 @@ object SpotifySnapshotCache {
                     val track = tracks[index]
                     launch {
                         gate.withPermit {
-                            if (activeAccountKey != key.accountKey) return@withPermit
+                            if (activeAccountKey != key.accountKey || paused.get()) return@withPermit
                             val matchResult = try {
-                                Result.success(SpotifyImporter.matchTrack(track))
+                                SpotifyImporter.matchTrack(track)
                             } catch (cancel: CancellationException) {
                                 throw cancel
                             } catch (err: Exception) {
                                 Result.failure(err)
                             }
                             if (activeAccountKey != key.accountKey) return@withPermit
+                            matchResult.exceptionOrNull()?.let { failure ->
+                                if (isYoutubeRateLimited(failure)) paused.set(true)
+                            }
                             val updatedEntry = when {
-                                matchResult.isFailure -> working[index] // transient network error: keep pending for retry
+                                matchResult.isFailure -> working[index] // failed/rate-limited search: keep pending for retry
                                 matchResult.getOrNull() != null -> {
                                     val match = matchResult.getOrNull()!!
                                     working[index].copy(

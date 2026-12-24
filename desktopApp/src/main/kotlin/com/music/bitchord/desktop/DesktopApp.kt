@@ -341,6 +341,7 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.materials.HazeMaterials
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.system.exitProcess
@@ -848,6 +849,9 @@ fun BitChordDesktopApp() {
     var collectionLoadingMore by remember { mutableStateOf(false) }
     var collectionError by remember { mutableStateOf<String?>(null) }
     var collectionReloads by remember { mutableStateOf(0) }
+    var spotifyMatching by remember { mutableStateOf(false) }
+    var spotifyPlayWhenReady by remember { mutableStateOf<SpotifyPlayIntent?>(null) }
+    val spotifyLoadGeneration = remember { AtomicInteger(0) }
     // The artist page is its own destination rather than a collection with a different header.
     var openedArtist by remember { mutableStateOf<DesktopArtistTarget?>(null) }
     var artistState by remember { mutableStateOf<UiState<ArtistPage>>(UiState.Loading) }
@@ -1016,6 +1020,37 @@ fun BitChordDesktopApp() {
         }
         preShuffleOrder = if (shuffle) built.timeline.map(DesktopQueue::orderKey) else emptyList()
         playCurrent()
+    }
+
+    /**
+     * Play or Shuffle on a collection page. Spotify rows that are still matching cannot play yet:
+     * remember the request, make sure matching is running (or retry it), and let the effect below
+     * start playback as soon as at least one row is ready. With some rows already playable, start
+     * right away and retry the remaining pending rows in the background if nothing is running.
+     */
+    fun playCollectionSongs(
+        page: DesktopCollection,
+        songs: List<Song>,
+        startIndex: Int,
+        shuffled: Boolean = false,
+    ) {
+        val ordered = if (shuffled) songs.shuffled() else songs
+        val at = if (shuffled) 0 else startIndex
+        if (ordered.any { !it.isUnresolvedSpotify }) {
+            playSongs(ordered, at, collectionSource(page))
+            if (page.browseId.startsWith(SPOTIFY_PAGE_PREFIX) &&
+                page.songs.any { it.isMatchPending } && !spotifyMatching
+            ) {
+                collectionReloads++
+            }
+            return
+        }
+        if (page.browseId.startsWith(SPOTIFY_PAGE_PREFIX) && page.songs.any { it.isMatchPending }) {
+            spotifyPlayWhenReady = SpotifyPlayIntent(page.browseId, at, shuffled)
+            if (!spotifyMatching) collectionReloads++
+            return
+        }
+        playSongs(ordered, at, collectionSource(page))
     }
 
     /** Moves within the queue, dropping whatever a forward jump passed over. */
@@ -1194,19 +1229,55 @@ fun BitChordDesktopApp() {
     LaunchedEffect(openedCollection?.browseId, collectionReloads) {
         val page = openedCollection?.takeIf { it.browseId.startsWith(SPOTIFY_PAGE_PREFIX) }
             ?: return@LaunchedEffect
-        if (!page.loading && page.songs.none { it.isMatchPending }) return@LaunchedEffect
+        val generation = spotifyLoadGeneration.incrementAndGet()
+        if (!page.loading && page.songs.none { it.isMatchPending }) {
+            spotifyMatching = false
+            return@LaunchedEffect
+        }
         collectionError = null
         fun update(change: (DesktopCollection) -> DesktopCollection) {
+            if (spotifyLoadGeneration.get() != generation) return
             openedCollection?.takeIf { it.browseId == page.browseId }?.let { openedCollection = change(it) }
         }
-        runCatching { loadSpotifyPlaylist(page.browseId.removePrefix(SPOTIFY_PAGE_PREFIX), ::update) }
-            .onFailure { failure ->
-                if (failure is kotlinx.coroutines.CancellationException) throw failure
-                DesktopTrackLog.log("spotify: playlist ${page.title} failed: ${failure.message}")
-                collectionError = failure.message ?: "Could not open ${page.title}"
-                // The error page stands in for the list only while there is no list.
-                update { if (it.songs.isEmpty()) it.copy(loading = true) else it }
-            }
+        spotifyMatching = true
+        try {
+            runCatching { loadSpotifyPlaylist(page.browseId.removePrefix(SPOTIFY_PAGE_PREFIX), ::update) }
+                .onFailure { failure ->
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    DesktopTrackLog.log("spotify: playlist ${page.title} failed: ${failure.message}")
+                    if (spotifyLoadGeneration.get() == generation) {
+                        collectionError = failure.message ?: "Could not open ${page.title}"
+                        // The error page stands in for the list only while there is no list.
+                        update { if (it.songs.isEmpty()) it.copy(loading = true) else it }
+                    }
+                }
+        } finally {
+            if (spotifyLoadGeneration.get() == generation) spotifyMatching = false
+        }
+    }
+
+    // A Play or Shuffle pressed while a Spotify playlist was still matching: start as soon as
+    // any row becomes playable, or drop silently when every row really has no match.
+    LaunchedEffect(openedCollection, spotifyMatching, spotifyPlayWhenReady) {
+        val intent = spotifyPlayWhenReady ?: return@LaunchedEffect
+        val page = openedCollection
+        if (page == null || page.browseId != intent.browseId) {
+            spotifyPlayWhenReady = null
+            return@LaunchedEffect
+        }
+        if (page.songs.any { !it.isUnresolvedSpotify }) {
+            spotifyPlayWhenReady = null
+            val ordered = if (intent.shuffle) page.songs.shuffled() else page.songs
+            playSongs(
+                ordered,
+                if (intent.shuffle) 0 else intent.startIndex,
+                collectionSource(page),
+            )
+            return@LaunchedEffect
+        }
+        if (!spotifyMatching && !page.loading && page.songs.none { it.isMatchPending }) {
+            spotifyPlayWhenReady = null
+        }
     }
 
     fun openAlbum(browseId: String) = openCollection(browseId)
@@ -4409,10 +4480,10 @@ fun BitChordDesktopApp() {
                                 .takeIf { openedCollection?.owned == true },
                             likedIds = likedIds,
                             onPlaySongs = { songs, index ->
-                                playSongs(songs, index, openedCollection?.let { collectionSource(it) })
+                                openedCollection?.let { playCollectionSongs(it, songs, index) }
                             },
                             onShuffle = { songs ->
-                                playSongs(songs.shuffled(), 0, openedCollection?.let { collectionSource(it) })
+                                openedCollection?.let { playCollectionSongs(it, songs, 0, shuffled = true) }
                             },
                             onDownloadAll = ::downloadAll,
                             animatedCanvas = animatedCanvas,
@@ -5883,6 +5954,13 @@ private fun artistSource(target: DesktopArtistTarget) =
 /** The album or playlist a queue was started from. */
 private fun collectionSource(collection: DesktopCollection) =
     DesktopQueueSource(collection.title, PlaybackSourceType.BROWSE, collection.browseId)
+
+/** A Play or Shuffle waiting for a Spotify playlist's rows to finish matching. */
+internal data class SpotifyPlayIntent(
+    val browseId: String,
+    val startIndex: Int,
+    val shuffle: Boolean,
+)
 
 /** Where a queue was started from, for the player's "Playing from" caption. */
 internal data class DesktopQueueSource(

@@ -2,6 +2,7 @@ package com.music.bitchord.data.spotify
 
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.isYoutubeRateLimited
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
@@ -49,6 +50,8 @@ object SpotifyImporter {
         ignoreUnknownKeys = true
         isLenient = true
     }
+
+    private val matchPacer = SpotifyMatchPacer()
 
     /** A Spotify playlist id is 22 base-62 characters. */
     private val PLAYLIST_ID = Regex("""[A-Za-z0-9]{22}""")
@@ -157,17 +160,25 @@ object SpotifyImporter {
         }
 
     /**
-     * The YouTube Music song that is [track], or null if there is none: the
-     * best candidate by title, artist, length and album, and failing that the
-     * search's first hit.
+     * The YouTube Music song that is [track], or a successful null result when
+     * a successful search found none: the best candidate by title, artist,
+     * length and album, and failing that the search's first hit. A failed
+     * search (network, rate limit) returns a failed [Result] so callers keep
+     * the row pending and retryable instead of writing it off as missing.
      */
-    suspend fun matchTrack(track: SpotifyTrack): Song? {
+    suspend fun matchTrack(track: SpotifyTrack): Result<Song?> {
         val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        val candidates = YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-            ?.filterIsInstance<SearchResult.Track>()
-            ?.map { it.song }
-            .orEmpty()
-        return TrackMatcher.best(
+        matchPacer.awaitTurn()
+        val found = YtMusicRepository.search(query, SearchFilter.SONGS)
+        val failure = found.exceptionOrNull()
+        if (failure != null) {
+            if (isYoutubeRateLimited(failure)) matchPacer.rateLimited()
+            return Result.failure(failure)
+        }
+        val candidates = found.getOrThrow()
+            .filterIsInstance<SearchResult.Track>()
+            .map { it.song }
+        val match = TrackMatcher.best(
             candidates,
             TrackMatcher.Target(
                 title = track.title,
@@ -176,6 +187,7 @@ object SpotifyImporter {
                 album = track.album,
             ),
         ) ?: candidates.firstOrNull()
+        return Result.success(match)
     }
 
     /** Tracks the embed page lists before it cuts off. */

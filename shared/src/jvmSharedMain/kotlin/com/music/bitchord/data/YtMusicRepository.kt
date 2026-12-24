@@ -1356,6 +1356,13 @@ object YtMusicRepository {
     private suspend fun <T> call(label: String, block: suspend () -> T): Result<T> =
         withContext(Dispatchers.IO) {
             runCatching { block() }.recoverCatching { failure ->
+                // Google's anti-automation page arrives as 403 (or 429). It is
+                // rate limiting, not an expired session: refreshing cookies
+                // and retrying only adds to the burst.
+                if (isYoutubeRateLimited(failure)) {
+                    Log.w(TAG, "$label rate-limited; not refreshing session or retrying")
+                    throw failure
+                }
                 // Context cookies can rotate while a process is alive. Refresh
                 // once and retry; never loop or silently sign the listener out.
                 val rejected = failure.message?.contains("401") == true ||
@@ -1372,6 +1379,9 @@ object YtMusicRepository {
                 // Cancellation isn't this call's to answer for.
                 .onFailure { if (it is CancellationException) throw it }
                 .onSuccess { Log.d(TAG, "$label ok") }
-                .onFailure { Log.w(TAG, "$label failed: ${it.message}") }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    if (!isYoutubeRateLimited(it)) Log.w(TAG, "$label failed: ${it.message}")
+                }
         }
 }
