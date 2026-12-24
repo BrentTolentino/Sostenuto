@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { WORDMARK_TEXT_POLYGONS } from './fredoka-wordmark.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -22,9 +23,11 @@ const COLORS = {
   mark: [0x04, 0x78, 0x57],
 };
 
-// The mark, in a 256 x 256 logical square.
+// The mark, in a 256 x 256 logical square. The S and its note-head sit ON the field's vertical
+// centre, not two pixels above it: the stroke plus dot spans y 46..206 before the shift.
 const FIELD = { x: 24, y: 24, w: 208, h: 208, r: 48 };
 const S_STROKE = 40;
+const MARK_Y_SHIFT = 2;
 // One continuous "S" drawn as six smooth cubic segments: start, control 1, control 2, end.
 const S_CUBICS = [
   [[180, 86], [175, 73], [155, 66], [130, 66]],
@@ -33,15 +36,14 @@ const S_CUBICS = [
   [[132, 127], [160, 130], [182, 140], [182, 158]],
   [[182, 158], [182, 180], [158, 186], [130, 186]],
   [[130, 186], [106, 186], [90, 184], [80, 176]],
-];
-const DOT = { x: 80, y: 176, r: 27 };
+].map((cubic) => cubic.map(([x, y]) => [x, y + MARK_Y_SHIFT]));
+const DOT = { x: 80, y: 176 + MARK_Y_SHIFT, r: 27 };
 
-// Wordmark, in a 386 x 144 logical box (matching the previous box so layout does not shift).
-const WORDMARK_SIZE = { w: 386, h: 144 };
-const WORDMARK_TILE = { x: 6, y: 31, w: 82, h: 82, r: 20 };
-const WORDMARK_STROKE = 10;
-const WORDMARK_TEXT_START = 98;
-const WORDMARK_TEXT_END = 382;
+// Wordmark, in a 425 x 144 logical box. The tile keeps its 82 px square and 31 px top/bottom
+// margins; the text is the Fredoka SemiBold outline in fredoka-wordmark.mjs, centred vertically
+// on the tile with equal 7 px outer margins.
+const WORDMARK_SIZE = { w: 425, h: 144 };
+const WORDMARK_TILE = { x: 7, y: 31, w: 82, h: 82, r: 20 };
 
 const DEST = {
   logo: 'desktopApp/src/main/composeResources/drawable/logo.png',
@@ -57,7 +59,7 @@ const DEST = {
 const PNG_EXPECTATIONS = [
   [DEST.logo, 256, 256],
   [DEST.tray, 64, 64],
-  [DEST.wordmark, 386, 144],
+  [DEST.wordmark, 425, 144],
   [DEST.appIcon, 512, 512],
   [DEST.docsIcon, 256, 256],
 ];
@@ -397,6 +399,58 @@ function drawCircle(canvas, cx, cy, radius, color) {
   }
 }
 
+// Fills closed polygons with the even-odd rule. The Fredoka wordmark outlines include counters
+// (the inside of o, e, the crook of s), so a scanline fill is the simplest exact rasteriser.
+function drawPolygons(canvas, polygons, color) {
+  const s = canvas.ss;
+  const data = canvas.data;
+  const w = canvas.w;
+  const h = canvas.h;
+  const edges = [];
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const polygon of polygons) {
+    for (let i = 0; i < polygon.length; i++) {
+      const [ax, ay] = polygon[i];
+      const [bx, by] = polygon[(i + 1) % polygon.length];
+      const x0 = ax * s;
+      const y0 = ay * s;
+      const x1 = bx * s;
+      const y1 = by * s;
+      if (y0 === y1) continue;
+      edges.push([x0, y0, x1, y1]);
+      if (y0 < minY) minY = y0;
+      if (y1 < minY) minY = y1;
+      if (y0 > maxY) maxY = y0;
+      if (y1 > maxY) maxY = y1;
+    }
+  }
+  const [cr, cg, cb] = color;
+  const py0 = Math.max(0, Math.floor(minY));
+  const py1 = Math.min(h - 1, Math.ceil(maxY));
+  for (let py = py0; py <= py1; py++) {
+    const y = py + 0.5;
+    const xs = [];
+    for (const [x0, y0, x1, y1] of edges) {
+      if ((y0 <= y && y1 > y) || (y1 <= y && y0 > y)) {
+        xs.push(x0 + ((y - y0) * (x1 - x0)) / (y1 - y0));
+      }
+    }
+    xs.sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const px0 = Math.max(0, Math.ceil(xs[i] - 0.5));
+      const px1 = Math.min(w - 1, Math.floor(xs[i + 1] - 0.5));
+      for (let px = px0; px <= px1; px++) {
+        const row = (py * w + px) * 4;
+        data[row] = cr;
+        data[row + 1] = cg;
+        data[row + 2] = cb;
+        data[row + 3] = 255;
+      }
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Geometry helpers
 
@@ -420,101 +474,6 @@ function sampleCubicChain(cubics, steps) {
   return points;
 }
 
-function ellipsePoints(cx, cy, rx, ry, startRad, endRad, steps) {
-  const points = [];
-  for (let i = 0; i <= steps; i++) {
-    const a = startRad + ((endRad - startRad) * i) / steps;
-    points.push([cx + rx * Math.cos(a), cy + ry * Math.sin(a)]);
-  }
-  return points;
-}
-
-function mapCubics(cubics, map) {
-  return cubics.map((cubic) => cubic.map(([x, y]) => map(x, y)));
-}
-
-// ---------------------------------------------------------------------------------------------
-// Wordmark glyphs: a monoline geometric lowercase "sostenuto". Every glyph lives in local x
-// 0..w with the x-height centreline at y 53..97 (stroke half-width 5 gives outer 48..102).
-
-function buildGlyphs() {
-  const xhTop = 53;
-  const xhMid = 75;
-  const ry = 22;
-
-  const glyphS = {
-    w: 25,
-    strokes: [
-      sampleCubicChain(
-        mapCubics(S_CUBICS, (x, y) => [
-          5 + ((x - 80) * 15) / 102,
-          xhTop + ((y - 66) * 44) / 120,
-        ]),
-        10,
-      ),
-    ],
-  };
-
-  const glyphO = {
-    w: 32,
-    strokes: [ellipsePoints(16, xhMid, (32 - WORDMARK_STROKE) / 2, ry, 0, Math.PI * 2, 48)],
-  };
-
-  const glyphT = {
-    w: 20,
-    strokes: [
-      [[5, 58], [15, 58]],
-      [
-        [10, 38],
-        [10, 86],
-        ...sampleCubicChain([[[10, 86], [10, 93], [12, 97], [15, 97]]], 8).slice(1),
-      ],
-    ],
-  };
-
-  const glyphE = {
-    w: 28,
-    strokes: [
-      [
-        ...ellipsePoints(14, xhMid, (28 - WORDMARK_STROKE) / 2, ry, (50 * Math.PI) / 180, Math.PI * 2, 44),
-        [5, xhMid],
-      ],
-    ],
-  };
-
-  const glyphN = {
-    w: 28,
-    strokes: [
-      [[5, 53], [5, 97]],
-      sampleCubicChain(
-        [
-          [[5, 72], [5, 59], [10, 53], [15, 53]],
-          [[15, 53], [20, 53], [23, 59], [23, 72]],
-        ],
-        10,
-      ),
-      [[23, 72], [23, 97]],
-    ],
-  };
-
-  const glyphU = {
-    w: 28,
-    strokes: [
-      [[5, 53], [5, 76]],
-      sampleCubicChain(
-        [
-          [[5, 76], [5, 90], [10, 97], [15, 97]],
-          [[15, 97], [20, 97], [23, 90], [23, 76]],
-        ],
-        10,
-      ),
-      [[23, 53], [23, 97]],
-    ],
-  };
-
-  return { s: glyphS, o: glyphO, t: glyphT, e: glyphE, n: glyphN, u: glyphU };
-}
-
 // ---------------------------------------------------------------------------------------------
 // Raster products
 
@@ -530,46 +489,28 @@ function renderMarkMaster() {
 }
 
 function renderWordmarkPng() {
-  const canvas = createCanvas(WORDMARK_SIZE.w, WORDMARK_SIZE.h, 4);
-  drawRoundedRect(canvas, WORDMARK_TILE, COLORS.field);
+  const wordmarkCanvas = createCanvas(WORDMARK_SIZE.w, WORDMARK_SIZE.h, 4);
+  drawRoundedRect(wordmarkCanvas, WORDMARK_TILE, COLORS.field);
 
   const scale = WORDMARK_TILE.w / 256;
   const tileS = sampleCubicChain(S_CUBICS, 12).map(([x, y]) => [
     WORDMARK_TILE.x + x * scale,
     WORDMARK_TILE.y + y * scale,
   ]);
-  drawPolylineCapsules(canvas, tileS, (S_STROKE / 2) * scale, COLORS.mark);
+  drawPolylineCapsules(wordmarkCanvas, tileS, (S_STROKE / 2) * scale, COLORS.mark);
   drawCircle(
-    canvas,
+    wordmarkCanvas,
     WORDMARK_TILE.x + DOT.x * scale,
     WORDMARK_TILE.y + DOT.y * scale,
     DOT.r * scale,
     COLORS.mark,
   );
-
-  const glyphs = buildGlyphs();
-  const word = 'sostenuto';
-  const letters = [...word].map((ch) => glyphs[ch]);
-  const totalWidth = letters.reduce((sum, glyph) => sum + glyph.w, 0);
-  const gap = (WORDMARK_TEXT_END - WORDMARK_TEXT_START - totalWidth) / (letters.length - 1);
-  let cursor = WORDMARK_TEXT_START;
-  const strokeHalf = WORDMARK_STROKE / 2;
-  for (const glyph of letters) {
-    for (const stroke of glyph.strokes) {
-      drawPolylineCapsules(
-        canvas,
-        stroke.map(([x, y]) => [x + cursor, y]),
-        strokeHalf,
-        COLORS.mark,
-      );
-    }
-    cursor += glyph.w + gap;
-  }
+  drawPolygons(wordmarkCanvas, WORDMARK_TEXT_POLYGONS, COLORS.mark);
 
   return encodePng(WORDMARK_SIZE.w, WORDMARK_SIZE.h, resample(
-    canvas.data,
-    canvas.w,
-    canvas.h,
+    wordmarkCanvas.data,
+    wordmarkCanvas.w,
+    wordmarkCanvas.h,
     WORDMARK_SIZE.w,
     WORDMARK_SIZE.h,
   ));
@@ -717,6 +658,50 @@ function checkTrayDensity() {
   }
 }
 
+function inkBounds(png, predicate) {
+  let minX = png.width;
+  let minY = png.height;
+  let maxX = -1;
+  let maxY = -1;
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) {
+      const i = (y * png.width + x) * 4;
+      if (png.data[i + 3] > 0 && predicate(png.data[i], png.data[i + 1], png.data[i + 2])) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  return { minX, minY, maxX, maxY, cx: (minX + maxX) / 2, cy: (minY + maxY) / 2 };
+}
+
+function checkCentering() {
+  // The wordmark's whole ink block must sit on the canvas centre within half a pixel.
+  const wordmark = decodePng(readPngEntry(DEST.wordmark).bytes);
+  const ink = inkBounds(wordmark, () => true);
+  const targetX = (wordmark.width - 1) / 2;
+  const targetY = (wordmark.height - 1) / 2;
+  if (Math.abs(ink.cx - targetX) > 0.75 || Math.abs(ink.cy - targetY) > 0.75) {
+    throw new Error(
+      `wordmark ink is off centre: (${ink.cx}, ${ink.cy}) vs (${targetX}, ${targetY})`,
+    );
+  }
+
+  // The emerald S and note-head must sit on the rounded field's centre.
+  const logo = decodePng(readPngEntry(DEST.logo).bytes);
+  const field = inkBounds(logo, (r, g, b) => r < 60 && g < 60 && b < 90);
+  const mark = inkBounds(logo, (r, g, b) => g > r + 25 && g > b + 15);
+  if (Math.abs(mark.cx - field.cx) > 1 || Math.abs(mark.cy - field.cy) > 1) {
+    throw new Error(`logo mark is off centre: (${mark.cx}, ${mark.cy}) vs (${field.cx}, ${field.cy})`);
+  }
+  console.log(
+    `centred: wordmark (${ink.cx}, ${ink.cy}) on ${wordmark.width}x${wordmark.height}; ` +
+      `logo mark (${mark.cx}, ${mark.cy}) on field (${field.cx}, ${field.cy})`,
+  );
+}
+
 function runCheck() {
   checkPngs();
   checkIco();
@@ -726,6 +711,7 @@ function runCheck() {
     throw new Error(`missing or empty SVG source: ${DEST.svg}`);
   }
   checkTrayDensity();
+  checkCentering();
   console.log('branding check passed');
 }
 

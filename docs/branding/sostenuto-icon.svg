@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Sostenuto">
   <title>Sostenuto</title>
-  <desc>Original Sostenuto mark: a deep indigo rounded square with a deep emerald (#047857) continuous-stroke S ending in a note-head dot. Geometry mirrors tools/branding/render-icons.mjs.</desc>
+  <desc>Original Sostenuto mark: a deep indigo rounded square with a deep emerald (#047857) continuous-stroke S ending in a note-head dot, centred vertically in the square. Geometry mirrors tools/branding/render-icons.mjs.</desc>
   <rect x="24" y="24" width="208" height="208" rx="48" fill="#1B1F3A"/>
   <path
-    d="M 180 86 C 175 73 155 66 130 66 C 105 66 82 78 82 96 C 82 116 104 124 132 127 C 160 130 182 140 182 158 C 182 180 158 186 130 186 C 106 186 90 184 80 176"
+    d="M 180 88 C 175 75 155 68 130 68 C 105 68 82 80 82 98 C 82 118 104 126 132 129 C 160 132 182 142 182 160 C 182 182 158 188 130 188 C 106 188 90 186 80 178"
     fill="none"
     stroke="#047857"
     stroke-width="40"
     stroke-linecap="round"
     stroke-linejoin="round"/>
-  <circle cx="80" cy="176" r="27" fill="#047857"/>
+  <circle cx="80" cy="178" r="27" fill="#047857"/>
 </svg>

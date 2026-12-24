@@ -121,6 +121,34 @@ and `packaging/aur/sostenuto.png` was replaced with the new `AppIcon.png` (sha25
 `9739d85053ebb6d80b57559062da8ce359c248bb2bd305304ffcc864067c1380`), with the PKGBUILD,
 `.SRCINFO`, and packaging/release testing docs updated to match.
 
+### Post-audit wordmark and centring update (2026-12-24)
+
+The owner kept the current deep-emerald mark and asked for a new wordmark and centring. Changes
+in `tools/branding/render-icons.mjs` and its new `fredoka-wordmark.mjs` data module:
+
+- The lowercase "sostenuto" lettering now uses Fredoka SemiBold outlines (SIL OFL 1.1; license
+  in `tools/branding/Fredoka-OFL.txt`), in the shared deep emerald `#047857` on the unchanged
+  indigo tile. The wordmark canvas is 425×144 with equal 7 px side margins; tile and lettering
+  share the vertical centre.
+- The S and its dot are shifted +2 px vertically (`MARK_Y_SHIFT`) so the green mark is centred
+  on the indigo field in the logo, tray, app icon (PNG/ICO/ICNS), documentation icon and the
+  wordmark tile. `docs/branding/sostenuto-icon.svg` was updated to the same geometry.
+- `--check` now also verifies centring and reports:
+  `centred: wordmark (212, 71.5) on 425x144; logo mark (127, 127.5) on field (127.5, 127.5)`.
+  The 144/644 tray ink counts still pass.
+- Regenerated `logo.png` (256×256), `tray_icon.png` (64×64), `wordmark.png` (425×144, sha256
+  `cfd19f836d14790b0fea70c8a9b44b98bc6b5e5aa53e7384d3d278ba6467bbca`), `AppIcon.png` (512×512,
+  sha256 `63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16`), `AppIcon.ico`,
+  `AppIcon.icns`, and `docs/sostenuto-icon.png`. `packaging/aur/sostenuto.png` matches the new
+  `AppIcon.png`, and the PKGBUILD, `.SRCINFO`, packaging and release testing docs carry that
+  checksum. The desktop launcher checksum is unchanged.
+- The sidebar loads `wordmark.png` at 42 dp height, left-aligned with the search bar below it
+  (start-aligned, with `SIDEBAR_WORDMARK_INK_INSET` offsetting the 7 px transparent canvas
+  margin); Settings, window and tray still use `logo.png`. `:desktopApp:test` passed in the
+  container after the asset regeneration and layout changes: 505 tests in 83 suites, 0 failed,
+  0 errors, 0 skipped. On-screen Mint/Cinnamon and CachyOS verification of the sidebar wordmark,
+  Settings footer icon, tray and launcher icon is pending the owner.
+
 ### Not verified in the container
 
 The container has no display session, no sound device, and no CMake/Ninja/g++ toolchain. No

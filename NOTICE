@@ -146,6 +146,8 @@ Fonts, Lyrics Animation & Community Providers
 ================================================================================
   - Vazirmatn Font — SIL Open Font License 1.1
     (sharedUi/src/commonMain/composeResources/files/OFL-Vazirmatn.txt)
+  - Fredoka Font — SIL Open Font License 1.1
+    (tools/branding/Fredoka-OFL.txt; SemiBold outlines for the Sostenuto wordmark)
   - Lyrics animation reference: binimum/am-lyrics
     https://github.com/binimum/am-lyrics
   - Community lyrics providers supported by BitChord / ReChord:

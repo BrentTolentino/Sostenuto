@@ -4951,15 +4951,16 @@ private fun DesktopSidebar(
         Column(
             Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
         ) {
-            // Sostenuto's wordmark, centered at the head of the sidebar; a click goes home, as an app's logo does.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // Sostenuto's wordmark, aligned with the search bar's left edge; a click goes home, as an app's logo does.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                 Image(
                     painter = painterResource(Res.drawable.wordmark),
                     contentDescription = "Sostenuto",
                     modifier = Modifier
+                        .offset(x = -SIDEBAR_WORDMARK_INK_INSET)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .padding(vertical = 4.dp)
                         .height(42.dp),
                 )
             }
@@ -5932,6 +5933,9 @@ private const val NAV_HISTORY_LIMIT = 50
 
 /** The strip at the head of the sidebar that holds the window's buttons and can be dragged by. */
 private val SIDEBAR_CAPTION_HEIGHT = 34.dp
+
+/** Transparent left margin inside wordmark.png (7 px of 144 at 42 dp high), so the tile meets the search bar. */
+private val SIDEBAR_WORDMARK_INK_INSET = 2.dp
 
 
 @Composable
