@@ -9,7 +9,10 @@ artifacts, AUR) are **PENDING owner**; nothing below claims they were observed.
 
 **Status: no FAIL in the local audit; owner-gated release steps remain.** Release `v0.1.0` is not
 tagged or published yet, and the AUR package is not submitted yet. Release notes live at
-[docs/releases/sostenuto-v0.1.0.md](../releases/sostenuto-v0.1.0.md).
+[docs/releases/sostenuto-v0.1.0.md](../releases/sostenuto-v0.1.0.md). Later progress (the tag,
+published release, AUR checksum pin, and APT repository automation) is recorded in the
+[2026-12-25 addendum](#post-audit-addendum-2026-12-25-v010-release-aur-checksum-apt-repository)
+below; the rows and checklists above remain the original 2026-12-23 audit record.
 
 ## Local audit results (`[LOCAL]`)
 
@@ -409,5 +412,36 @@ staying white.
   native PipeWire client; Wayland placement/focus is best-effort; desktop notifications are a
   no-op; without a tray watcher there is no tray icon and close minimizes; x86_64 only; AUR
   submission follows the GitHub release.
+
+## Post-audit addendum (2026-12-25): v0.1.0 release, AUR checksum, APT repository
+
+- **Release:** tag `v0.1.0` was created at `74d2dbc3` and GitHub release **Sostenuto 0.1.0** was
+  published; Desktop release (Linux) run `51734117877` succeeded with
+  `Sostenuto-0.1.0-linux-amd64.deb` (321,849,196 bytes) and
+  `Sostenuto-0.1.0-linux-x86_64.AppImage` (346,464,232 bytes). The owner installed the `.deb` on
+  Mint. `dpkg-deb --field` on the released `.deb` shows `Depends` including `libasound2`,
+  `xdg-utils`, and the desktop libraries (the earlier four-package `Depends` row came from the
+  local container build, not the release asset). The owner-side source runs on Mint and CachyOS
+  were reported working; remaining host checks (AUR build/`namcap`/submission, live update prompt
+  for a newer release, `xprop WM_CLASS`) are still pending the owner.
+- **AUR:** the `v0.1.0` tag tarball SHA-256
+  `fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa` is pinned in
+  `packaging/aur/PKGBUILD` and `.SRCINFO`; `sostenuto.desktop`
+  `c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e` and `sostenuto.png`
+  `63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16` match the committed
+  files. (The `9739d850...` png checksum in the 2026-12-23 emerald addendum is stale; the current
+  committed `sostenuto.png` matches `PKGBUILD`/`.SRCINFO` at `63eac2c4...`.) The owner still
+  validates with `makepkg -si`/`namcap` and submits to the AUR.
+- **APT repository:** added `packaging/apt/publish-repo.sh` and
+  `.github/workflows/desktop-apt-repo.yml`; owner setup and Mint client commands are in
+  [APT_REPO.md](../APT_REPO.md). Local `[LOCAL]` tests with Debian 12 `gpg` 2.2.40 and `apt`
+  2.6.2 against the real 0.1.0 deb: no-passphrase key, passphrase-protected key, multi-key
+  selection via `APT_GPG_KEY_ID`, wrong/missing passphrase, version mismatch, non-empty site dir,
+  and missing secret all behaved as expected; `apt-get update`, `apt-cache policy` (Candidate
+  `0.1.0`), and `apt-get download --print-uris` resolved the pool deb. The workflow has not run
+  on GitHub; the owner must add `APT_GPG_PRIVATE_KEY` (and optional `APT_GPG_KEY_ID`/
+  `APT_GPG_PASSPHRASE`), enable Pages with Source "GitHub Actions", run
+  `gh workflow run desktop-apt-repo.yml -f tag=v0.1.0`, then verify a Mint client installs and
+  later upgrades through apt/Mint Update Manager.
 
 *Part of the Sostenuto docs: see the [Documentation Map](../../AGENTS.md#documentation-map).*

@@ -25,8 +25,9 @@ Notes:
   (`:desktopApp:createDistributable`, and therefore the AppImage). **`fakeroot`** is only needed
   for `.deb` packaging.
 - **Runtime library:** `libasound2` on Mint / `alsa-lib` on Arch (normally already installed).
-  The generated `.deb` does not declare `libasound2` in its `Depends`, so install it if it is
-  missing. `alsa-utils` gives you `aplay` and `amixer` for troubleshooting.
+  The published `.deb` declares `libasound2`, `xdg-utils`, and its desktop libraries in
+  `Depends`, so `apt` installs any missing ones automatically. `alsa-utils` gives you `aplay` and
+  `amixer` for troubleshooting.
 - A working desktop session (GTK 3, X11 or XWayland, OpenGL, ALSA) is expected at run time.
 
 ---
@@ -78,9 +79,10 @@ Output is under `desktopApp/build/compose/binaries/main/deb/`. The package name 
 install it with
 `sudo apt install ./desktopApp/build/compose/binaries/main/deb/sostenuto_0.1.0_amd64.deb` and
 remove it with `sudo apt remove sostenuto` (your preferences, log, and downloads stay). The
-generated package declares only `libc6`, `libgcc-s1`, `libstdc++6`, and `xdg-utils`; install
-`libasound2` if it is not already present. The generated desktop entry has `Categories=Audio` and
-no `StartupWMClass`.
+published 0.1.0 package declares `libasound2`, `xdg-utils`, and its desktop libraries in
+`Depends`; if you build a local package on a minimal system, check its `Depends` with
+`dpkg-deb -f <file>.deb Depends` and install `libasound2` if it is not already present. The
+generated desktop entry has `Categories=Audio` and no `StartupWMClass`.
 
 - **AppImage (any distribution, including CachyOS):**
 
@@ -98,17 +100,19 @@ environment variable). CI downloads AppImageKit release 12 and verifies its SHA-
 FUSE; on a system without FUSE, run it with `--appimage-extract-and-run`. The AppImage does not
 install a menu entry by itself.
 
-- **CachyOS / Arch (AUR):** `packaging/aur/PKGBUILD` builds from a release tag with
+- **CachyOS / Arch (AUR):** `packaging/aur/PKGBUILD` builds from the `v0.1.0` release tag with
   `makepkg -si`. Build as your normal user — never run `makepkg` as root. The package files
   `sostenuto.desktop` and `sostenuto.png` sit beside the `PKGBUILD`. The source tarball checksum
-  is `TODO` until the `v0.1.0` tag exists: run `updpkgsums` in `packaging/aur/` and regenerate
-  `.SRCINFO` with `makepkg --printsrcinfo > .SRCINFO` once the tag is published. The package
+  is pinned to the `v0.1.0` tag archive. After a new release tag is pushed, run `updpkgsums` in
+  `packaging/aur/` and regenerate `.SRCINFO` with `makepkg --printsrcinfo > .SRCINFO`. The package
   depends on `alsa-lib` and the desktop libraries; it is not yet submitted to the AUR.
 
 - **CI:** `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests;
   `.github/workflows/desktop-release.yml` runs on a published GitHub release (or manually with a
   tag input), checks that the tag matches the build version, builds and attaches
-  `Sostenuto-<version>-linux-amd64.deb` and `Sostenuto-<version>-linux-x86_64.AppImage`.
+  `Sostenuto-<version>-linux-amd64.deb` and `Sostenuto-<version>-linux-x86_64.AppImage`;
+  `.github/workflows/desktop-apt-repo.yml` publishes stable releases into the signed APT
+  repository on GitHub Pages (one-time setup and Mint client steps: [docs/APT_REPO.md](docs/APT_REPO.md)).
 
 ### 5. Environment Variables and Build Overrides
 

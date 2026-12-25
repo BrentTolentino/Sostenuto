@@ -34,12 +34,12 @@ Sostenuto targets **Linux x86_64** (Mint and CachyOS are the supported desktops)
 
 | Distribution | What to use | How |
 | --- | --- | --- |
-| **Linux Mint** (Ubuntu-based) | `.deb` | Download `Sostenuto-<version>-linux-amd64.deb` from [Releases](https://github.com/BrentTolentino/Sostenuto/releases) and run `sudo apt install ./Sostenuto-*.deb` (needs `libasound2`, normally installed) |
-| **CachyOS / Arch** | AUR / `PKGBUILD` | Build [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD) in this repository with `makepkg -si` (the AUR package name is `sostenuto`; not yet submitted to the AUR) |
+| **Linux Mint** (Ubuntu-based) | APT repository (recommended), or `.deb` | Add the signed Sostenuto repository using [docs/APT_REPO.md](docs/APT_REPO.md); Mint Update Manager then keeps Sostenuto updated. Or download `Sostenuto-<version>-linux-amd64.deb` from [Releases](https://github.com/BrentTolentino/Sostenuto/releases) and run `sudo apt install ./Sostenuto-*.deb` (dependency libraries are declared by the package) |
+| **CachyOS / Arch** | AUR / `PKGBUILD` | Build [`packaging/aur/PKGBUILD`](packaging/aur/PKGBUILD) with `makepkg -si` (the AUR package name is `sostenuto`; AUR submission is pending, and the checksum is pinned to the `v0.1.0` tag) |
 | **Any Linux desktop** | AppImage | Download `Sostenuto-<version>-linux-x86_64.AppImage`, `chmod +x` it, and run it (or run it with `--appimage-extract-and-run` if FUSE is unavailable) |
 | **From source** | Gradle + JDK 21 | Follow [SETUP.md](SETUP.md) |
 
-Sostenuto 0.1.0 is the first release. If no release is listed on GitHub yet, build from source with [SETUP.md](SETUP.md).
+Sostenuto 0.1.0 is the first release. Linux Mint users with the [APT repository](docs/APT_REPO.md) and CachyOS users with the AUR package get new versions through normal system updates; the in-app **Download** button opens the GitHub release page.
 
 **Audio notes:**
 - The default **System default** output uses your system mixer (PipeWire/PulseAudio through ALSA `default`) and works out of the box. It is never reported as bit-perfect.

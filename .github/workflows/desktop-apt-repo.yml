@@ -1,0 +1,214 @@
+# Publishes the signed Sostenuto APT repository to GitHub Pages when a stable release is
+# published, so Linux Mint users who added the repository upgrade through normal apt updates and
+# Mint Update Manager. The workflow waits for the release build to upload its .deb, keeps only the
+# latest package in the repository (older installers stay on GitHub Releases), and refuses
+# pre-releases and downgrades. One-time owner setup and Mint client commands: docs/APT_REPO.md.
+name: Desktop APT repository
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to publish to the APT repository (e.g. v0.1.0)
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name != 'release' || github.event.release.prerelease == false
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the default branch for the repository scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Resolve the release version
+        id: release
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag '$TAG' must look like v0.1.0."
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          if ! is_draft=$(gh release view "$TAG" --json isDraft --jq '.isDraft'); then
+            echo "::error::Release $TAG was not found (or gh could not read it)."
+            exit 1
+          fi
+          is_prerelease=$(gh release view "$TAG" --json isPrerelease --jq '.isPrerelease')
+          if [ "$is_draft" = "true" ]; then
+            echo "::error::Release $TAG is still a draft; publish it first."
+            exit 1
+          fi
+          if [ "$is_prerelease" = "true" ]; then
+            echo "::notice::Skipping pre-release $TAG; the APT repository publishes stable releases only."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "Publishing Sostenuto $VERSION ($TAG) to the APT repository"
+
+      - name: Configure GitHub Pages
+        id: pages
+        if: steps.release.outputs.skip != 'true'
+        uses: actions/configure-pages@v6
+
+      - name: Wait for the release deb and download it
+        if: steps.release.outputs.skip != 'true'
+        run: |
+          DEB_NAME="Sostenuto-${VERSION}-linux-amd64.deb"
+          deadline=$((SECONDS + 1800))
+          while :; do
+            state=$(gh release view "$TAG" --json assets \
+              --jq ".assets[] | select(.name == \"$DEB_NAME\") | .state" 2>/dev/null || true)
+            if [ "$state" = "uploaded" ]; then
+              break
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::Timed out waiting for $DEB_NAME on release $TAG. Check the Desktop release (Linux) workflow."
+              exit 1
+            fi
+            echo "Waiting for $DEB_NAME to finish uploading to release $TAG..."
+            sleep 20
+          done
+          mkdir -p "$RUNNER_TEMP/deb"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$DEB_NAME" --dir "$RUNNER_TEMP/deb"
+          ls -lh "$RUNNER_TEMP/deb/$DEB_NAME"
+
+      - name: Refuse to downgrade the published repository
+        if: steps.release.outputs.skip != 'true'
+        env:
+          BASE_URL: ${{ steps.pages.outputs.base_url }}
+        run: |
+          code=$(curl -sSL --max-time 30 --retry 3 \
+            -o "$RUNNER_TEMP/published-version.txt" -w '%{http_code}' \
+            "${BASE_URL%/}/repo-version.txt" || true)
+          current=""
+          case "$code" in
+            200)
+              current=$(tr -d '\r\n' < "$RUNNER_TEMP/published-version.txt")
+              if [[ ! "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+                echo "::error::Published repo-version.txt is not a version: '$current'"
+                exit 1
+              fi
+              ;;
+            404)
+              ;;
+            *)
+              echo "::error::Could not check the published repository version (HTTP ${code:-none}); refusing to publish blindly."
+              exit 1
+              ;;
+          esac
+          if [ -n "$current" ]; then
+            if dpkg --compare-versions "$VERSION" lt "$current"; then
+              echo "::error::The APT repository already publishes $current; refusing to downgrade it to $VERSION."
+              exit 1
+            fi
+            echo "Published repository version: $current"
+          else
+            echo "No published repository version yet; this is the first deployment."
+          fi
+
+      - name: Install signing tools
+        if: steps.release.outputs.skip != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnupg
+
+      - name: Build and sign the APT repository
+        if: steps.release.outputs.skip != 'true'
+        env:
+          APT_GPG_PRIVATE_KEY: ${{ secrets.APT_GPG_PRIVATE_KEY }}
+          APT_GPG_KEY_ID: ${{ secrets.APT_GPG_KEY_ID }}
+          APT_GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}
+          EXPECTED_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          packaging/apt/publish-repo.sh \
+            "$RUNNER_TEMP/deb/Sostenuto-${VERSION}-linux-amd64.deb" \
+            "$RUNNER_TEMP/apt-site"
+          find "$RUNNER_TEMP/apt-site" -type f -printf '%P (%s bytes)\n' | sort
+
+      - name: Verify the repository with apt
+        if: steps.release.outputs.skip != 'true'
+        run: |
+          apt_root="$RUNNER_TEMP/apt-verify"
+          mkdir -p "$apt_root/lists/partial" "$apt_root/cache/archives/partial" "$apt_root/etc"
+          printf 'deb [signed-by=%s] file://%s stable main\n' \
+            "$RUNNER_TEMP/apt-site/sostenuto-archive-keyring.gpg" \
+            "$RUNNER_TEMP/apt-site" > "$apt_root/etc/sources.list"
+          apt_opts=(
+            -o "Dir::Etc::sourcelist=$apt_root/etc/sources.list"
+            -o "Dir::Etc::sourceparts=-"
+            -o "Dir::State::lists=$apt_root/lists"
+            -o "Dir::State::status=/dev/null"
+            -o "Dir::Cache=$apt_root/cache"
+            -o "Dir::Cache::archives=$apt_root/cache/archives"
+            -o "APT::Get::List-Cleanup=0"
+          )
+          apt-get "${apt_opts[@]}" update
+          policy=$(apt-cache "${apt_opts[@]}" policy sostenuto)
+          echo "$policy"
+          candidate=$(awk '/Candidate:/ { print $2; exit }' <<< "$policy")
+          case "$candidate" in
+            "$VERSION"*) ;;
+            *)
+              echo "::error::apt candidate version is '$candidate', expected it to start with $VERSION."
+              exit 1
+              ;;
+          esac
+          filename=$(apt-cache "${apt_opts[@]}" show sostenuto | awk -F': ' '/^Filename:/ { print $2; exit }')
+          echo "apt Filename: $filename"
+          [ -n "$filename" ] && [ -f "$RUNNER_TEMP/apt-site/$filename" ]
+          uri=$(cd "$apt_root" && apt-get "${apt_opts[@]}" download --print-uris sostenuto)
+          echo "$uri"
+          case "$uri" in
+            *"$filename"*) ;;
+            *)
+              echo "::error::apt resolved the wrong download URI."
+              exit 1
+              ;;
+          esac
+
+      - name: Upload Pages artifact
+        if: steps.release.outputs.skip != 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/apt-site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: steps.release.outputs.skip != 'true'
+        uses: actions/deploy-pages@v5
+
+      - name: Write job summary
+        if: steps.release.outputs.skip != 'true'
+        run: |
+          base_url="${{ steps.pages.outputs.base_url }}"
+          {
+            echo "## Sostenuto APT repository"
+            echo ""
+            echo "- Version: ${VERSION}"
+            echo "- Repository URL: ${base_url}/"
+            echo "- Key URL: ${base_url}/sostenuto-archive-keyring.gpg"
+            echo "- Published site: ${{ steps.deployment.outputs.page_url }}"
+          } >> "$GITHUB_STEP_SUMMARY"

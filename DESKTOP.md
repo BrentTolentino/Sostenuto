@@ -107,7 +107,9 @@ Playback goes through `DesktopAudioSink`. Linux offers two paths:
 - On Linux an update is not installed in place (`canInstall = false`): the confirm button reads
   **Download** and calls `manualUpdateUrl(update, isLinux)`, which returns only the release page
   URL on Linux, so the user upgrades through their package manager (`.deb`, AUR) or by
-  downloading the AppImage. Other platforms keep `downloadUrl ?: releaseUrl`.
+  downloading the AppImage. Other platforms keep `downloadUrl ?: releaseUrl`. Linux Mint users
+  who added the signed APT repository ([docs/APT_REPO.md](docs/APT_REPO.md)) get updates through
+  Mint Update Manager/apt; CachyOS users get updates through the AUR package.
 - Every URL goes through `isTrustedReleaseUrl(url)` (`java.net.URI`; `https`, host `github.com`,
   port `-1`, path exactly `/BrentTolentino/Sostenuto/releases` or below it, no `..`). The Windows
   installer path additionally requires `/releases/download/` and a `.exe` suffix. Rejected pages
@@ -120,10 +122,9 @@ Playback goes through `DesktopAudioSink`. Linux offers two paths:
   (`packageName = "sostenuto"` inside `linux { ... }`, version from
   `sostenutoMajorMinor`/`desktopVersionCode`, Linux icon, category, maintainer, license).
 - **Debian/Ubuntu (Mint):** `./gradlew :desktopApp:packageDeb` builds the `.deb`; CI renames it to
-  `Sostenuto-<version>-linux-amd64.deb`. The generated package installs under `/opt/sostenuto` and
-  its `Depends` lists only `libc6`, `libgcc-s1`, `libstdc++6`, and `xdg-utils` (Compose 1.10.3
-  exposes no dependency list), so `libasound2` and the desktop libraries must already be present
-  (normal on Mint). Its desktop entry has `Categories=Audio` and no `StartupWMClass`; `postinst`
+  `Sostenuto-<version>-linux-amd64.deb`. The generated package installs under `/opt/sostenuto`;
+  the 0.1.0 release asset's `Depends` includes `libasound2`, `xdg-utils`, and the desktop
+  libraries. Its desktop entry has `Categories=Audio` and no `StartupWMClass`; `postinst`
   installs it with `xdg-desktop-menu` from `/opt/sostenuto/lib/sostenuto-Sostenuto.desktop`.
   The GPL-3.0 text is at `/opt/sostenuto/share/doc/copyright`.
 - **AppImage (any distro, CachyOS):** `./gradlew :desktopApp:createDistributable` (needs `objcopy`
@@ -135,18 +136,27 @@ Playback goes through `DesktopAudioSink`. Linux offers two paths:
   FUSE to mount; use `--appimage-extract-and-run` where FUSE is unavailable. The desktop entry
   sets `StartupWMClass=com-music-bitchord-desktop-MainKt` pending Mint `xprop WM_CLASS`
   confirmation.
-- **AUR (CachyOS/Arch):** `packaging/aur/PKGBUILD`, `sostenuto.desktop`, `sostenuto.png`, and a
-  `.SRCINFO` stub; `depends` includes `alsa-lib` plus the desktop libraries, `options=('!strip')`,
+- **AUR (CachyOS/Arch):** `packaging/aur/PKGBUILD`, `sostenuto.desktop`, `sostenuto.png`, and
+  `.SRCINFO`; `depends` includes `alsa-lib` plus the desktop libraries, `options=('!strip')`,
   and the package installs into `/opt/sostenuto` with `/usr/bin/sostenuto`, the desktop entry,
   a hicolor 512x512 icon, and `LICENSE`/`NOTICE` under `/usr/share/licenses/sostenuto/`. The
-  source tarball checksum is `TODO` until the `v0.1.0` tag exists (Step 9: `updpkgsums`,
-  `makepkg --printsrcinfo > .SRCINFO`); the package is not yet submitted to the AUR.
+  source tarball checksum is pinned to the `v0.1.0` tag archive; after a new tag run
+  `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`. The package is not yet submitted to the
+  AUR.
+- **APT repository (Linux Mint):** `packaging/apt/publish-repo.sh` builds and signs the flat
+  `stable` repository (`pool/main/s/sostenuto/`, `dists/stable/`, `sostenuto-archive-keyring.gpg`,
+  `repo-version.txt`); `.github/workflows/desktop-apt-repo.yml` runs on stable release publication
+  or manual tag dispatch and deploys it to GitHub Pages. Setup and Mint client commands:
+  [docs/APT_REPO.md](docs/APT_REPO.md).
 - **Architecture:** x86_64 only in 0.1.0. Linux packages are built on Ubuntu 22.04 against its
   glibc and require a desktop session (GTK 3, X11 or XWayland, OpenGL, ALSA).
 - **CI:** `.github/workflows/desktop-check.yml` runs the JVM tests on push/pull request;
   `.github/workflows/desktop-release.yml` runs on `release: [published]` or `workflow_dispatch`
   with a `tag` input, validates the tag against the build version, runs the JVM tests, builds
   and verifies the `.deb` and AppImage, and uploads both with `gh release upload --clobber`.
+  `.github/workflows/desktop-apt-repo.yml` runs on stable `release: [published]` or
+  `workflow_dispatch` with a `tag` input, signs the APT repository, verifies it with apt, and
+  deploys it to GitHub Pages.
 
 ## Tests
 

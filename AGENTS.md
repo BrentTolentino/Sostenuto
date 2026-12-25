@@ -55,7 +55,7 @@ Follow [tiered-subagent-workflow](.agents/skills/tiered-subagent-workflow/SKILL.
 
 ## Documentation Map
 Every project doc is reachable from here. Read the scoped rule before editing a matching file.
-- **Sostenuto docs:** [HANDOFF.md](docs/HANDOFF.md) (read first) · [README.md](README.md) · [NOTICE](NOTICE) · [CODING-STANDARDS.md](CODING-STANDARDS.md) · [SETUP.md](SETUP.md) · [DESKTOP.md](DESKTOP.md) · [docs/DESKTOP_RELEASES.md](docs/DESKTOP_RELEASES.md)
+- **Sostenuto docs:** [HANDOFF.md](docs/HANDOFF.md) (read first) · [README.md](README.md) · [NOTICE](NOTICE) · [CODING-STANDARDS.md](CODING-STANDARDS.md) · [SETUP.md](SETUP.md) · [DESKTOP.md](DESKTOP.md) · [docs/DESKTOP_RELEASES.md](docs/DESKTOP_RELEASES.md) · [docs/APT_REPO.md](docs/APT_REPO.md)
 - **Linux testing evidence:** [linux-baseline.md](docs/testing/linux-baseline.md) · [linux-audio.md](docs/testing/linux-audio.md) · [linux-desktop.md](docs/testing/linux-desktop.md) · [linux-packaging.md](docs/testing/linux-packaging.md) · [linux-release-0.1.0.md](docs/testing/linux-release-0.1.0.md)
 - **Standards & sync:** [RECHORD-STANDARDS.md](docs/RECHORD-STANDARDS.md) (upstream release-notes standard) · [UPSTREAM-SYNC-POLICY.md](docs/UPSTREAM-SYNC-POLICY.md) (sync log, audit commands) · [CONTRIBUTING.md](CONTRIBUTING.md) · [MAINTAINERS.md](MAINTAINERS.md)
 - **Design docs:** [PLAYBACK-ARCHITECTURE.md](docs/PLAYBACK-ARCHITECTURE.md) · [BITPERFECT-ROUTING.md](docs/BITPERFECT-ROUTING.md) · [LYRICS_TRANSLATION.md](docs/LYRICS_TRANSLATION.md) · [audio-fidelity-ui-optimization.md](docs/features/audio-fidelity-ui-optimization.md)

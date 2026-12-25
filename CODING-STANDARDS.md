@@ -201,7 +201,8 @@ Status:
    Never mention the upstream project name (`BitChord`/`bitchord`) in branch names, commit
    messages, or PR titles; keep upstream credits in `README.md`, `NOTICE`,
    `docs/UPSTREAM-SYNC-POLICY.md`, and About credits.
-3. Owner-only actions: pushing to `origin` (`main`, tags), publishing GitHub releases, and AUR
+3. Owner-only actions: pushing to `origin` (`main`, tags), publishing GitHub releases,
+   configuring GitHub Pages/APT signing secrets, running the APT repository workflow, and AUR
    submission. Assistants commit locally and report. Never push to `upstream`; no force-push. Ask
    before creating or switching branches; fast-forward `main` only when the owner says so.
 4. PR descriptions state what changed, why, which modules were touched, how it was verified, and
@@ -223,7 +224,8 @@ Status:
    update the ledger, and report differences.
 6. Follow existing architecture before introducing new patterns; reuse canonical constants and
    types (`DesktopIdentity`, `DesktopDataHome`, `DesktopAudioFidelity`).
-7. Never perform owner-only actions (push, release, AUR), never print secrets, and never bypass
+7. Never perform owner-only actions (push, release, APT repo setup/deploy, AUR), never print
+   secrets, and never bypass
    provider security checks.
 8. Preserve `LICENSE`, upstream `NOTICE` sections, Sostenuto notices, and frozen internal
    identifiers.
@@ -276,13 +278,17 @@ The project is ready for a Sostenuto release when these are true:
   sections;
 - Linux Mint: the `.deb` installs, launches with system decorations, tray behavior matches
   availability, both audio paths are checked, and labels are truthful;
-- CachyOS: the AppImage runs; the AUR `PKGBUILD` builds with `makepkg -si` and passes `namcap`;
-  Wayland behavior is noted;
+- CachyOS: the AppImage runs; the AUR `PKGBUILD` has its tarball checksum pinned or updated and
+  `.SRCINFO` regenerated, builds with `makepkg -si`, passes `namcap`; Wayland behavior is noted.
+- Linux Mint APT repository (after owner setup): `desktop-apt-repo.yml` succeeds, `apt` accepts
+  the signed `InRelease`, `apt-cache policy sostenuto` shows the release version, and a Mint
+  client upgrades from the previous release through apt/Mint Update Manager;
 - the update check points at Sostenuto releases, and **Download** on Linux opens the release page;
 - docs, `docs/HANDOFF.md`, and `docs/testing/linux-*.md` evidence are current; release notes at
   `docs/releases/sostenuto-v<ver>.md` follow the Release Notes Standard;
 - the owner pushes `main` and the tag, publishes the GitHub release with the `.deb` and AppImage
-  assets, and updates the AUR package.
+  assets, deploys the APT repository (one-time setup in `docs/APT_REPO.md`), and updates and
+  submits the AUR package.
 
 ## 14. Team Rule of Thumb
 

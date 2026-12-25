@@ -36,13 +36,17 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
      (or `APPIMAGETOOL=<path>`) produces the AppImage; run it with
      `--appimage-extract-and-run` if FUSE is unavailable. CI builds both; see
      `.github/workflows/desktop-release.yml`.
-   - CachyOS / Arch: `packaging/aur/PKGBUILD` (with `sostenuto.desktop`, `sostenuto.png`, and a
-     `.SRCINFO` stub beside it) builds with `makepkg -si` from a release tag. Never run `makepkg`
-     as root. The tarball checksum is `TODO` until the `v0.1.0` tag exists: run `updpkgsums` and
-     `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/` first. Not yet submitted to the AUR.
+   - CachyOS / Arch: `packaging/aur/PKGBUILD` (with `sostenuto.desktop`, `sostenuto.png`, and
+     `.SRCINFO` beside it) builds with `makepkg -si` from the `v0.1.0` release tag. Never run
+     `makepkg` as root. The tarball checksum is pinned to the `v0.1.0` tag archive; after a new
+     tag run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`. Not yet
+     submitted to the AUR.
    - CI: `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests;
      `.github/workflows/desktop-release.yml` runs on a published release (or manual tag input) and
      attaches `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage`.
+     `.github/workflows/desktop-apt-repo.yml` publishes stable releases into the signed APT
+     repository on GitHub Pages using `packaging/apt/publish-repo.sh`; one-time GPG/Pages setup
+     and Mint client commands are in [APT_REPO.md](APT_REPO.md).
 
 ## Rules the owner set
 
@@ -97,27 +101,40 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
 3. The owner publishes a GitHub release for the tag with the body from
    `docs/releases/sostenuto-v<ver>.md`. Publishing triggers
    `.github/workflows/desktop-release.yml`, which builds and attaches
-   `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage`.
-4. AUR (owner, on CachyOS): from the real tag tarball run `updpkgsums` and
+   `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage`, and for stable
+   releases `.github/workflows/desktop-apt-repo.yml`, which signs and deploys the APT repository
+   to GitHub Pages (one-time setup and Mint client steps: [APT_REPO.md](APT_REPO.md)).
+4. AUR (owner, on CachyOS): for a new version run `updpkgsums` and
    `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`, validate with `makepkg -si` and
-   `namcap`, then submit the `sostenuto` package to the AUR.
+   `namcap`, push the updated packaging and submit the `sostenuto` package to the AUR. The
+   `v0.1.0` checksum is already pinned; validation and submission are still pending.
 
-## Where things stand (23 Dec 2026)
+## Where things stand (25 Dec 2026)
 
 - Sostenuto is a fresh fork based on Brio v1.22.3 (base commit `4565d173`). Steps 1–8 are
-  implemented locally (documentation charter, baseline/CI check, rebrand, Linux audio backend,
-  honest fidelity, window/tray/XDG, packaging/AUR/CI, and doc reconciliation), and Step 9's local
-  release audit and 0.1.0 release notes are prepared locally. **No Sostenuto release has been
-  tagged or published yet.** The approved construction plan lives at
+  implemented and the **0.1.0 release is tagged and published**: tag `v0.1.0` (`74d2dbc3`),
+  GitHub release **Sostenuto 0.1.0**, and Desktop release (Linux) run `51734117877` succeeded
+  with both assets (`Sostenuto-0.1.0-linux-amd64.deb` 321,849,196 bytes and
+  `Sostenuto-0.1.0-linux-x86_64.AppImage` 346,464,232 bytes). The owner verified source runs on
+  Mint and CachyOS and installed the `.deb` on Mint. The approved construction plan lives at
   `plans/sostenuto-linux-port.md` in the working folder (untracked, not committed).
+- APT repository (Mint updates): `packaging/apt/publish-repo.sh` and
+  `.github/workflows/desktop-apt-repo.yml` are implemented and the builder/signer was tested
+  locally with the 0.1.0 deb and real `gpg`/`apt`; the workflow has not yet run on GitHub. Owner
+  setup (GPG key + Actions secrets, Pages Source "GitHub Actions") and the first publish
+  (`gh workflow run desktop-apt-repo.yml -f tag=v0.1.0`) are documented in
+  [docs/APT_REPO.md](APT_REPO.md). Mint client setup and a future-version upgrade through apt are
+  pending the first deployment.
+- AUR (CachyOS updates): the `v0.1.0` tarball SHA-256 is pinned in `packaging/aur/PKGBUILD` and
+  `.SRCINFO`; `makepkg -si` validation, `namcap`, and the AUR submission are still pending the
+  owner on CachyOS.
 - Local verification: full JVM suite 869/869 passing (desktop 487, shared 240, sharedUi 142);
-  `createDistributable` and `packageDeb` build locally with the host tools. The Step 9 local
-  audit has no FAIL; its checklist and ordered owner release actions are in
+  `createDistributable` and `packageDeb` build locally with host tools. The Step 9 audit has no
+  FAIL; its checklist and owner actions are in
   [docs/testing/linux-release-0.1.0.md](testing/linux-release-0.1.0.md). Release notes are at
-  [docs/releases/sostenuto-v0.1.0.md](releases/sostenuto-v0.1.0.md). The Mint/CachyOS host checks
-  (window/tray/MPRIS, playback devices, deb install/remove, AppImage/PKGBUILD build, `namcap`),
-  the GitHub release workflow, publishing and the AUR submission are pending the owner and
-  recorded in `docs/testing/linux-*.md`.
+  [docs/releases/sostenuto-v0.1.0.md](releases/sostenuto-v0.1.0.md). Remaining `[HOST]` checks
+  (live update prompt for a newer release, AUR build/`namcap`, `xprop WM_CLASS`), the APT
+  repository deployment, and Mint client verification are recorded in `docs/testing/linux-*.md`.
 - Known limits (0.1.0):
   - A direct `hw:` ALSA device may return EBUSY when PipeWire/PulseAudio holds the card;
     Sostenuto falls back to the system mixer and labels it honestly. No native PipeWire client
@@ -130,14 +147,14 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
   - Without a StatusNotifier watcher there is no tray icon; close-to-tray then minimizes instead
     of hiding (Ctrl+Q quits). A watcher that disappears after registration is not noticed until
     the tray controller restarts.
-  - The generated `.deb` declares only `libc6`, `libgcc-s1`, `libstdc++6`, and `xdg-utils`; Mint
-    users need `libasound2` (normally installed). Its desktop entry has `Categories=Audio` and no
-    `StartupWMClass`; the AppImage/AUR entries set
-    `StartupWMClass=com-music-bitchord-desktop-MainKt` pending Mint `xprop WM_CLASS` confirmation.
+  - The 0.1.0 release `.deb` `Depends` includes `libasound2`, `xdg-utils`, and the desktop
+    libraries. Its desktop entry has `Categories=Audio` and no `StartupWMClass`; the
+    AppImage/AUR entries set `StartupWMClass=com-music-bitchord-desktop-MainKt` pending Mint
+    `xprop WM_CLASS` confirmation.
   - AppImage requires FUSE unless run with `--appimage-extract-and-run`.
-  - AUR pipeline: the source tarball checksum is `TODO` until the `v0.1.0` tag exists (run
-    `updpkgsums`, then `makepkg --printsrcinfo > .SRCINFO`); the package is not submitted to the
-    AUR yet.
+  - AUR pipeline: the `PKGBUILD`/`.SRCINFO` checksum is pinned to the `v0.1.0` tag archive;
+    after a new tag run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`. The package is not
+    submitted to the AUR yet.
   - In the **Update available** dialog on Linux the confirm button reads **Download** and
     opens the Sostenuto release page; it never installs in place. An installed 0.1.0 build
     should show no false prompt while 0.1.0 is latest; live verification of a newer release is
@@ -175,6 +192,8 @@ cherry-picked yet — evaluate commits against the policy's protected-file map f
   `sharedUi/src/commonMain/composeResources/drawable/ic_logo.xml`.
 - Packaging and CI: `desktopApp/build.gradle.kts` (`nativeDistributions`),
   `desktopApp/packaging/appimage.sh`, `packaging/aur/PKGBUILD`,
-  `.github/workflows/desktop-check.yml`, `.github/workflows/desktop-release.yml`.
+  `packaging/apt/publish-repo.sh`, `.github/workflows/desktop-check.yml`,
+  `.github/workflows/desktop-release.yml`, `.github/workflows/desktop-apt-repo.yml`.
 - Linux evidence and release checklist: `docs/testing/linux-baseline.md`,
   `linux-audio.md`, `linux-desktop.md`, `linux-packaging.md`, `linux-release-0.1.0.md`.
+- APT repository owner setup and Mint client steps: [docs/APT_REPO.md](APT_REPO.md).

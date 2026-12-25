@@ -21,13 +21,14 @@ and remain pending the owner; nothing below claims behavior that was not observe
   `desktopApp/packaging/icons/AppIcon.png`); `set -euo pipefail`, quoted paths, third argument or
   `APPIMAGETOOL` environment variable for the pinned tool, deterministic output path supplied by
   the caller, and `ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1` so CI works without FUSE.
-- `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO` (stub), `packaging/aur/sostenuto.desktop`,
+- `packaging/aur/PKGBUILD`, `packaging/aur/.SRCINFO`, `packaging/aur/sostenuto.desktop`,
   and `packaging/aur/sostenuto.png` (512×512 copy of `desktopApp/packaging/icons/AppIcon.png`):
   `pkgver=0.1.0`, 22 `depends`, `makedepends`, `options=('!strip')`, build with
   `./gradlew :desktopApp:createDistributable -Pbitchord.version="${pkgver}"`, install the app
   image under `/opt/sostenuto`, `/usr/bin/sostenuto` symlink, desktop entry, hicolor icon, and
   `LICENSE`/`NOTICE` under `/usr/share/licenses/sostenuto/`. Local file checksums are real; the
-  source tarball checksum is the documented placeholder `TODO` until the v0.1.0 tag exists.
+  source tarball checksum is now pinned to the `v0.1.0` tag archive (it was the documented
+  placeholder `TODO` at Step 7; see the 2026-12-25 addendum).
 - `.github/workflows/desktop-release.yml`: rewritten as a Linux-only release workflow. Triggers on
   `release: types: [published]` and `workflow_dispatch` with a required `tag` input; permissions
   `contents: write`; concurrency per tag with `cancel-in-progress: false`; job on `ubuntu-22.04`
@@ -148,17 +149,18 @@ launch remain `[HOST]`/CI checks.
 - The PKGBUILD `depends` list contains the plan's expected Arch package set plus `alsa-lib`;
   final `namcap` validation on CachyOS is pending.
 
-### Checksums and placeholder
+### Checksums
 
 - `packaging/aur/sostenuto.desktop`:
   `c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e`.
 - `packaging/aur/sostenuto.png`:
   `63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16` (identical to
   `desktopApp/packaging/icons/AppIcon.png`).
-- **The AUR source tarball checksum is the placeholder `TODO` in `packaging/aur/PKGBUILD` and
-  `.SRCINFO`.** It must be replaced in Step 9 after the `v0.1.0` tag exists: run `updpkgsums` in
-  `packaging/aur/` and regenerate `.SRCINFO` with `makepkg --printsrcinfo > .SRCINFO`. The
-  `.SRCINFO` checked in now is a stub for that reason.
+- Source tarball `sostenuto-0.1.0.tar.gz` (tag `v0.1.0` archive):
+  `fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa`, verified twice from
+  `https://github.com/BrentTolentino/Sostenuto/archive/refs/tags/v0.1.0.tar.gz` and pinned in
+  `packaging/aur/PKGBUILD` and `.SRCINFO`. (At Step 7 the tag did not exist yet, so the value
+  was a documented `TODO`.)
 
 ## Host verification (`[HOST]` — pending owner)
 
@@ -210,7 +212,7 @@ PKGBUILD:
 ```bash
 bash -n packaging/aur/PKGBUILD
 cd packaging/aur
-# after the v0.1.0 tag exists (Step 9):
+# tag v0.1.0 exists; checksum is already pinned for 0.1.0
 updpkgsums
 makepkg --printsrcinfo > .SRCINFO
 makepkg -si          # as a normal user, never root
@@ -224,8 +226,8 @@ Record `makepkg`/`namcap` output, installed files (`/opt/sostenuto`, `/usr/bin/s
 `/usr/share/applications/sostenuto.desktop`,
 `/usr/share/icons/hicolor/512x512/apps/sostenuto.png`,
 `/usr/share/licenses/sostenuto/{LICENSE,NOTICE}`), launch, and that uninstall leaves user data.
-`makepkg` cannot build before the tag because the tarball checksum is `TODO`; only `bash -n` was
-run in the container.
+`makepkg`/`namcap` are not available in the container (no Arch tools); only `bash -n` was run
+locally. The `v0.1.0` tarball checksum is pinned in the committed files.
 
 ### GitHub Actions release workflow
 
@@ -234,21 +236,25 @@ Expected: publishing release tag `v0.1.0` (or `workflow_dispatch` with tag `v0.1
 JVM tests, builds the deb and app image, verifies `Package: sostenuto` and the version, downloads
 the pinned `appimagetool` with SHA-256 verification, builds the AppImage, and uploads
 `Sostenuto-0.1.0-linux-amd64.deb` and `Sostenuto-0.1.0-linux-x86_64.AppImage` with `--clobber`.
-The actual run is pending the owner's push/release in Step 9; record the run URL, result, and
-asset names here.
+
+**Result (2026-12-25):** the owner published release `v0.1.0` (`74d2dbc3`); run `51734117877`
+succeeded with `Sostenuto-0.1.0-linux-amd64.deb` (321,849,196 bytes) and
+`Sostenuto-0.1.0-linux-x86_64.AppImage` (346,464,232 bytes). The owner installed the `.deb` on
+Mint.
 
 ### Update button
 
-The Linux release-page choice is unit-tested. Live verification is pending the first published
-release (Step 9): an installed 0.1.0 build should see no false update; with a newer release (or a
-forced `-Pbitchord.version=0.0.1` build) **Download** should open the Sostenuto GitHub release
-page in the default browser and never download an installer on Linux.
+The Linux release-page choice is unit-tested. 0.1.0 is now the latest published release, so an
+installed 0.1.0 build should see no false update; with a newer release (or a forced
+`-Pbitchord.version=0.0.1` build) **Download** should open the Sostenuto GitHub release page in
+the default browser and never download an installer on Linux. Live verification of the dialog
+showing a newer release is pending the next release; the choice and URL trust are unit-tested.
 
 ## Known limitations and Step 8 doc deltas
 
-- The jpackage deb `Depends` lacks `libasound2` and the desktop libraries because Compose 1.10.3
-  does not expose a dependency list; document `libasound2` for Mint/Ubuntu and keep `alsa-lib` in
-  the AUR package. Do not hand-patch the generated deb.
+- The 0.1.0 release `.deb` declares `Depends` including `libasound2`, `xdg-utils`, and the desktop
+  libraries (verified with `dpkg-deb --field` on `Sostenuto-0.1.0-linux-amd64.deb`). Keep
+  `alsa-lib` in the AUR package and do not hand-patch the generated deb.
 - The jpackage deb desktop entry has `Categories=Audio` and no `StartupWMClass`, and is installed
   by `xdg-desktop-menu` from `/opt/sostenuto/lib/sostenuto-Sostenuto.desktop`; the AppImage and
   AUR desktop files use `StartupWMClass=com-music-bitchord-desktop-MainKt` pending Mint `xprop`
@@ -259,8 +265,8 @@ page in the default browser and never download an installer on Linux.
   `APPIMAGE_EXTRACT_AND_RUN=1` for the pinned `appimagetool` in CI. AppImageKit release 12 is
   pinned instead of the moving `continuous` tag.
 - x86_64 only in 0.1.0.
-- The AUR tarball checksum is `TODO` until Step 9; `.SRCINFO` is a stub to regenerate after
-  `updpkgsums`.
+- The AUR tarball checksum is pinned to the `v0.1.0` tag archive; after a new tag, run
+  `updpkgsums` and regenerate `.SRCINFO` with `makepkg --printsrcinfo > .SRCINFO`.
 - `pkgdesc` includes "forked from Brio" per the plan template (lineage credit); internal
   `bitchord` identifiers are retained per D1.
 - Step 8 doc deltas: `SETUP.md` should show the `appimagetool` argument/`APPIMAGETOOL` and note
@@ -285,5 +291,32 @@ page in the default browser and never download an installer on Linux.
 | AppImage staging | PASS with stub tool | PENDING owner/CI (real appimagetool build + launch) |
 | Mint deb install/launch/remove/`WM_CLASS` | NOT POSSIBLE (headless container) | PENDING owner |
 | CachyOS AppImage/PKGBUILD/`namcap` | NOT POSSIBLE (no Arch tools) | PENDING owner |
-| Release workflow run | NOT POSSIBLE (no GitHub credentials) | PENDING owner (Step 9) |
-| Live Linux update button | NOT POSSIBLE (no published release) | PENDING owner (Step 9) |
+| Release workflow run | NOT POSSIBLE (no GitHub credentials) | PASS (owner, run 51734117877, 2026-12-25; both assets) |
+| Live Linux update button | NOT POSSIBLE (no published release) | PENDING owner (next release; logic unit-tested) |
+| APT repository builder/signer | PASS (local `gpg` 2.2.40 + `apt` 2.6.2, real 0.1.0 deb; passphrase/multi-key/error paths) | PENDING owner (Pages setup, workflow run, Mint client upgrade) |
+
+## Post-audit addendum (2026-12-25): release, pinned AUR checksum, APT repository
+
+- Public release: tag `v0.1.0` on `74d2dbc3`; release workflow run `51734117877` succeeded and
+  attached the 0.1.0 `.deb` and AppImage; the owner installed the `.deb` on Mint. `dpkg-deb
+  --field` on the released `.deb` shows `Depends` including `libasound2`, `xdg-utils`, and the
+  desktop libraries (the four-package `Depends` recorded above came from the local container
+  build, not the release asset); `README.md`/`SETUP.md` now describe dependencies as declared by
+  the package.
+- AUR: tarball SHA-256 `fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa`
+  pinned in `packaging/aur/PKGBUILD` and `.SRCINFO`; `sostenuto.desktop`
+  (`c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e`) and `sostenuto.png`
+  (`63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16`) match the committed
+  files. (The `9739d850...` value in the 2026-12-23 emerald addendum is stale; the current files
+  match `.SRCINFO`.) Owner `makepkg -si`/`namcap` validation and AUR submission remain pending.
+- APT repository: added `packaging/apt/publish-repo.sh` (builds/signs `pool/` and `dists/stable/`
+  with `InRelease`, `Release.gpg`, the exported keyring and `repo-version.txt`) and
+  `.github/workflows/desktop-apt-repo.yml` (stable release or manual tag, waits for the release
+  deb, refuses downgrades, builds/signs, verifies with apt, deploys GitHub Pages). Local
+  `[LOCAL]` tests with Debian 12 `gpg` 2.2.40 (`gpg-agent`) and `apt` 2.6.2 against the real
+  321,849,196-byte 0.1.0 deb: no-passphrase key, passphrase-protected key, multi-key selection
+  via `APT_GPG_KEY_ID`, wrong/missing passphrase, version mismatch, non-empty site dir, and
+  missing secret all behaved as expected; `apt-get update` + `apt-cache policy` showed
+  `Candidate: 0.1.0` and the pool filename. The workflow has not run on GitHub; the owner must
+  configure GPG secrets, set Pages Source to GitHub Actions, dispatch `tag=v0.1.0`, then verify a
+  Mint client (see [APT_REPO.md](../APT_REPO.md)).

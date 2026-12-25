@@ -1,7 +1,7 @@
 # Maintainer: Brent Tolentino <BrentTolentino@users.noreply.github.com>
 #
-# The tarball checksum is intentionally TODO until v0.1.0 is tagged (Step 9): after the tag
-# exists, run `updpkgsums` in this directory and regenerate `.SRCINFO` with
+# The source tarball checksum is pinned to the v0.1.0 tag archive. After a new release tag is
+# pushed, run `updpkgsums` in this directory and regenerate `.SRCINFO` with
 # `makepkg --printsrcinfo > .SRCINFO`.
 pkgname=sostenuto
 pkgver=0.1.0
@@ -43,7 +43,7 @@ source=(
   'sostenuto.png'
 )
 sha256sums=(
-  'TODO'
+  'fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa'
   'c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e'
   '63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16'
 )

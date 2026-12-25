@@ -12,6 +12,7 @@ on:
       - 'gradle/**'
       - '.github/workflows/desktop-check.yml'
       - '.github/workflows/desktop-release.yml'
+      - '.github/workflows/desktop-apt-repo.yml'
   pull_request:
     paths:
       - 'desktopApp/**'
@@ -23,6 +24,7 @@ on:
       - 'gradle/**'
       - '.github/workflows/desktop-check.yml'
       - '.github/workflows/desktop-release.yml'
+      - '.github/workflows/desktop-apt-repo.yml'
   workflow_dispatch:
 
 permissions:

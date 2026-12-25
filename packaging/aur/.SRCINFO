@@ -38,7 +38,7 @@ pkgbase = sostenuto
 	source = sostenuto-0.1.0.tar.gz::https://github.com/BrentTolentino/Sostenuto/archive/refs/tags/v0.1.0.tar.gz
 	source = sostenuto.desktop
 	source = sostenuto.png
-	sha256sums = TODO
+	sha256sums = fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa
 	sha256sums = c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e
 	sha256sums = 63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16
 
