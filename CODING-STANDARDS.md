@@ -280,9 +280,11 @@ The project is ready for a Sostenuto release when these are true:
   availability, both audio paths are checked, and labels are truthful;
 - CachyOS: the AppImage runs; the AUR `PKGBUILD` has its tarball checksum pinned or updated and
   `.SRCINFO` regenerated, builds with `makepkg -si`, passes `namcap`; Wayland behavior is noted.
-- Linux Mint APT repository (after owner setup): `desktop-apt-repo.yml` succeeds, `apt` accepts
-  the signed `InRelease`, `apt-cache policy sostenuto` shows the release version, and a Mint
-  client upgrades from the previous release through apt/Mint Update Manager;
+- Linux Mint APT repository: `desktop-apt-repo.yml` succeeds, `apt` accepts the signed
+  `InRelease`, `apt-cache policy sostenuto` shows the release version, and a Mint client upgrades
+  from the previous release through apt/Mint Update Manager (0.1.0 initial deployment and client
+  setup were verified on 2026-12-25; the first live apt/Mint Update Manager upgrade will be
+  verified on the next release);
 - the update check points at Sostenuto releases, and **Download** on Linux opens the release page;
 - docs, `docs/HANDOFF.md`, and `docs/testing/linux-*.md` evidence are current; release notes at
   `docs/releases/sostenuto-v<ver>.md` follow the Release Notes Standard;

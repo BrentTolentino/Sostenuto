@@ -102,15 +102,21 @@ sudo install -d -m 0755 /etc/apt/keyrings
 curl -fsSL https://brenttolentino.github.io/Sostenuto/sostenuto-archive-keyring.gpg \
   | sudo tee /etc/apt/keyrings/sostenuto-archive-keyring.gpg >/dev/null
 sudo chmod 0644 /etc/apt/keyrings/sostenuto-archive-keyring.gpg
-echo "deb [signed-by=/etc/apt/keyrings/sostenuto-archive-keyring.gpg] https://brenttolentino.github.io/Sostenuto stable main" \
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/sostenuto-archive-keyring.gpg] https://brenttolentino.github.io/Sostenuto stable main" \
   | sudo tee /etc/apt/sources.list.d/sostenuto.list >/dev/null
 sudo apt update
 sudo apt install sostenuto
 ```
 
-- If Sostenuto 0.1.0 is already installed from the `.deb`, `apt install sostenuto` reports that it
-  is already the newest version; it is now tracked by apt and later releases arrive through apt
-  and Mint Update Manager.
+- `arch=amd64` tells apt that this repository carries only amd64 packages; it avoids the
+  harmless `Skipping acquire ... i386` notice on systems that have i386 enabled for other
+  software.
+- Sostenuto 0.1.0 was verified on Mint on 2026-12-25: `apt update` accepted the signed
+  `InRelease`, and `apt-cache policy sostenuto` listed `0.1.0` from this repository. If 0.1.0 is
+  already installed from the `.deb`, `apt install sostenuto` reports that it is already the
+  newest version; it is now tracked by apt and later releases arrive through apt and Mint Update
+  Manager. The first live upgrade through apt/Mint Update Manager will be verified with the next
+  release.
 - Future releases appear in Mint Update Manager and `sudo apt upgrade`; there is no need to
   download the `.deb` again.
 - To remove the app only: `sudo apt remove sostenuto`. To also remove the repository:
@@ -121,8 +127,9 @@ sudo rm -f /etc/apt/sources.list.d/sostenuto.list \
 sudo apt update
 ```
 
-- The `signed-by=` path is fixed in the source line; if the signing key is ever rotated,
-  re-download `/etc/apt/keyrings/sostenuto-archive-keyring.gpg` with the `curl` command above.
+- The `signed-by=` path and `arch=amd64` are fixed in the source line; if the signing key is
+  ever rotated, re-download `/etc/apt/keyrings/sostenuto-archive-keyring.gpg` with the `curl`
+  command above.
 
 ## 3. How each release publishes
 
@@ -156,6 +163,8 @@ sudo apt update
 - **apt reports `NO_PUBKEY` or "is not signed":** re-download the keyring, check the `signed-by=`
   path in `/etc/apt/sources.list.d/sostenuto.list`, then run `sudo apt update` and read the full
   message.
+- **`N: Skipping acquire ... doesn't support architecture 'i386'`:** harmless; add `arch=amd64`
+  to the source line as shown in section 2.
 
 ## 5. Security notes
 

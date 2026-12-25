@@ -293,7 +293,7 @@ showing a newer release is pending the next release; the choice and URL trust ar
 | CachyOS AppImage/PKGBUILD/`namcap` | NOT POSSIBLE (no Arch tools) | PENDING owner |
 | Release workflow run | NOT POSSIBLE (no GitHub credentials) | PASS (owner, run 51734117877, 2026-12-25; both assets) |
 | Live Linux update button | NOT POSSIBLE (no published release) | PENDING owner (next release; logic unit-tested) |
-| APT repository builder/signer | PASS (local `gpg` 2.2.40 + `apt` 2.6.2, real 0.1.0 deb; passphrase/multi-key/error paths) | PENDING owner (Pages setup, workflow run, Mint client upgrade) |
+| APT repository | PASS (local builder/signer with real deb; owner workflow run 51752146168, 2026-12-25) | PASS (owner Mint client accepted signed InRelease, 0.1.0 listed from repo; next-release upgrade pending) |
 
 ## Post-audit addendum (2026-12-25): release, pinned AUR checksum, APT repository
 
@@ -317,6 +317,18 @@ showing a newer release is pending the next release; the choice and URL trust ar
   321,849,196-byte 0.1.0 deb: no-passphrase key, passphrase-protected key, multi-key selection
   via `APT_GPG_KEY_ID`, wrong/missing passphrase, version mismatch, non-empty site dir, and
   missing secret all behaved as expected; `apt-get update` + `apt-cache policy` showed
-  `Candidate: 0.1.0` and the pool filename. The workflow has not run on GitHub; the owner must
-  configure GPG secrets, set Pages Source to GitHub Actions, dispatch `tag=v0.1.0`, then verify a
-  Mint client (see [APT_REPO.md](../APT_REPO.md)).
+  `Candidate: 0.1.0` and the pool filename.
+- APT deployment and Mint client (owner, 2026-12-25): configured the signing secret (public key
+  fingerprint `4EBE24324EEECC84D9514900C3F0B1370D1798A3`, expires 2028-12-24) and Pages Source
+  "GitHub Actions"; `gh workflow run desktop-apt-repo.yml -f tag=v0.1.0` created run
+  `51752146168`, and the published
+  `https://brenttolentino.github.io/Sostenuto/dists/stable/InRelease` and
+  `sostenuto-archive-keyring.gpg` were readable. Mint client: `apt update` fetched the signed
+  Sostenuto `InRelease` and `Packages` without signature errors; `sudo apt install sostenuto`
+  reported `sostenuto is already the newest version (0.1.0)` (the `.deb` install is now tracked
+  by apt); `apt-cache policy sostenuto` showed `Installed: 0.1.0`, `Candidate: 0.1.0`, with
+  `500 https://brenttolentino.github.io/Sostenuto stable/main amd64 Packages`. Mint emitted a
+  harmless `N: Skipping acquire ... doesn't support architecture 'i386'` notice because the
+  system has i386 enabled; `docs/APT_REPO.md` now uses `deb [arch=amd64 ...]` to avoid it. A
+  `repository.spotify.com ... NO_PUBKEY` warning was unrelated/pre-existing. The first live
+  upgrade through apt/Mint Update Manager remains pending the next release.

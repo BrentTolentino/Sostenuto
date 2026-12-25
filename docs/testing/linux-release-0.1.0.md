@@ -10,7 +10,7 @@ artifacts, AUR) are **PENDING owner**; nothing below claims they were observed.
 **Status: no FAIL in the local audit; owner-gated release steps remain.** Release `v0.1.0` is not
 tagged or published yet, and the AUR package is not submitted yet. Release notes live at
 [docs/releases/sostenuto-v0.1.0.md](../releases/sostenuto-v0.1.0.md). Later progress (the tag,
-published release, AUR checksum pin, and APT repository automation) is recorded in the
+published release, AUR checksum pin, and APT repository deployment) is recorded in the
 [2026-12-25 addendum](#post-audit-addendum-2026-12-25-v010-release-aur-checksum-apt-repository)
 below; the rows and checklists above remain the original 2026-12-23 audit record.
 
@@ -438,10 +438,18 @@ staying white.
   2.6.2 against the real 0.1.0 deb: no-passphrase key, passphrase-protected key, multi-key
   selection via `APT_GPG_KEY_ID`, wrong/missing passphrase, version mismatch, non-empty site dir,
   and missing secret all behaved as expected; `apt-get update`, `apt-cache policy` (Candidate
-  `0.1.0`), and `apt-get download --print-uris` resolved the pool deb. The workflow has not run
-  on GitHub; the owner must add `APT_GPG_PRIVATE_KEY` (and optional `APT_GPG_KEY_ID`/
-  `APT_GPG_PASSPHRASE`), enable Pages with Source "GitHub Actions", run
-  `gh workflow run desktop-apt-repo.yml -f tag=v0.1.0`, then verify a Mint client installs and
-  later upgrades through apt/Mint Update Manager.
+  `0.1.0`), and `apt-get download --print-uris` resolved the pool deb.
+- **APT deployment and Mint client (owner, 2026-12-25):** signing secret and Pages Source
+  "GitHub Actions" configured; manual dispatch for `tag=v0.1.0` created run `51752146168` and
+  published `InRelease`, `Release.gpg`, `Packages(.gz)`, the pool `.deb`, `repo-version.txt`, and
+  `sostenuto-archive-keyring.gpg` (public fingerprint
+  `4EBE24324EEECC84D9514900C3F0B1370D1798A3`, expires 2028-12-24). On Mint, `apt update`
+  accepted the signed Sostenuto `InRelease`; `sudo apt install sostenuto` reported `sostenuto is
+  already the newest version (0.1.0)` and `apt-cache policy sostenuto` showed `Installed: 0.1.0`,
+  `Candidate: 0.1.0`, and `500 https://brenttolentino.github.io/Sostenuto stable/main amd64
+  Packages`. The only Sostenuto notice was the harmless i386 skip on an i386-enabled system;
+  `docs/APT_REPO.md` now sets `arch=amd64` in the source line. The `repository.spotify.com`
+  `NO_PUBKEY` warning was unrelated/pre-existing. The first live upgrade through apt/Mint Update
+  Manager remains pending the next release.
 
 *Part of the Sostenuto docs: see the [Documentation Map](../../AGENTS.md#documentation-map).*

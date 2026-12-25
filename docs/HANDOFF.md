@@ -119,12 +119,13 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
   Mint and CachyOS and installed the `.deb` on Mint. The approved construction plan lives at
   `plans/sostenuto-linux-port.md` in the working folder (untracked, not committed).
 - APT repository (Mint updates): `packaging/apt/publish-repo.sh` and
-  `.github/workflows/desktop-apt-repo.yml` are implemented and the builder/signer was tested
-  locally with the 0.1.0 deb and real `gpg`/`apt`; the workflow has not yet run on GitHub. Owner
-  setup (GPG key + Actions secrets, Pages Source "GitHub Actions") and the first publish
-  (`gh workflow run desktop-apt-repo.yml -f tag=v0.1.0`) are documented in
-  [docs/APT_REPO.md](APT_REPO.md). Mint client setup and a future-version upgrade through apt are
-  pending the first deployment.
+  `.github/workflows/desktop-apt-repo.yml` are live. The owner configured the signing secrets
+  (public key fingerprint `4EBE24324EEECC84D9514900C3F0B1370D1798A3`, expires 2028-12-24) and
+  Pages Source "GitHub Actions"; manual run `51752146168` for `v0.1.0` succeeded and published
+  the signed `InRelease` and keyring. On Mint, `apt update` accepted the signed repository and
+  `apt-cache policy sostenuto` showed `0.1.0` from it, with the installed `.deb` now tracked by
+  apt. The first live upgrade through apt/Mint Update Manager is pending the next release.
+  Setup and client commands are in [docs/APT_REPO.md](APT_REPO.md).
 - AUR (CachyOS updates): the `v0.1.0` tarball SHA-256 is pinned in `packaging/aur/PKGBUILD` and
   `.SRCINFO`; `makepkg -si` validation, `namcap`, and the AUR submission are still pending the
   owner on CachyOS.
@@ -133,8 +134,9 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
   FAIL; its checklist and owner actions are in
   [docs/testing/linux-release-0.1.0.md](testing/linux-release-0.1.0.md). Release notes are at
   [docs/releases/sostenuto-v0.1.0.md](releases/sostenuto-v0.1.0.md). Remaining `[HOST]` checks
-  (live update prompt for a newer release, AUR build/`namcap`, `xprop WM_CLASS`), the APT
-  repository deployment, and Mint client verification are recorded in `docs/testing/linux-*.md`.
+  (live update prompt for a newer release, AUR build/`namcap`, `xprop WM_CLASS`) and the
+  first live APT upgrade are pending; the APT deployment and Mint 0.1.0 verification are
+  recorded in `docs/testing/linux-*.md`.
 - Known limits (0.1.0):
   - A direct `hw:` ALSA device may return EBUSY when PipeWire/PulseAudio holds the card;
     Sostenuto falls back to the system mixer and labels it honestly. No native PipeWire client
