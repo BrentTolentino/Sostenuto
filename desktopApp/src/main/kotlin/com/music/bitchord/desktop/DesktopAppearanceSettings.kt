@@ -51,6 +51,14 @@ internal object DesktopAppearanceSettings {
     val panels: StateFlow<Boolean> = _panels
 
     fun setPanels(value: Boolean) = write(KEY_PANELS, value, _panels)
+
+    private val _sidebarMinimized = flag(KEY_SIDEBAR_MINIMIZED, false)
+
+    /** The left sidebar shrinks to a rail of clickable icons. */
+    val sidebarMinimized: StateFlow<Boolean> = _sidebarMinimized
+
+    fun setSidebarMinimized(value: Boolean) = write(KEY_SIDEBAR_MINIMIZED, value, _sidebarMinimized)
+
     private val _hoverEffects = flag(KEY_HOVER_EFFECTS, true)
     private val _animations = flag(KEY_ANIMATIONS, true)
 
@@ -138,6 +146,7 @@ internal object DesktopAppearanceSettings {
     internal const val KEY_AMBIENT_BACKDROP = "ambient_backdrop"
     internal const val KEY_LIQUID_GLASS = "liquid_glass"
     internal const val KEY_PANELS = "panel_layout"
+    internal const val KEY_SIDEBAR_MINIMIZED = "sidebar_minimized"
     internal const val KEY_GRAIN = "grain_texture"
     internal const val KEY_UI_SCALE = "ui_scale"
     internal const val KEY_GLASS_BLUR = "glass_blur"

@@ -3414,6 +3414,7 @@ fun BitChordDesktopApp() {
     ) {
         val ambientBackdrop by DesktopAppearanceSettings.ambientBackdrop.collectAsState()
         val hoverEffectsOn by DesktopAppearanceSettings.hoverEffects.collectAsState()
+        val sidebarMinimized by DesktopAppearanceSettings.sidebarMinimized.collectAsState()
         val windowActions = LocalDesktopWindowActions.current
         CompositionLocalProvider(
             LocalContentColor provides Color.White,
@@ -4085,7 +4086,7 @@ fun BitChordDesktopApp() {
                         )
                     }
                 },
-            ) { contentPadding ->
+            ) { contentPadding, compact ->
                 // Desktop pages start at the same top edge as Library. Only preserve space for the
                 // floating player/navigation bar at the bottom in compact windows.
                 val sharedPagePadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
@@ -4669,7 +4670,9 @@ fun BitChordDesktopApp() {
                             onTypeaheadLongPress = ::openMenu,
                             contentPadding = sharedPagePadding,
                             topPadding = 0.dp,
-                            showField = false,
+                            // Without the sidebar's field (a compact window or the minimized rail),
+                            // the page brings its own.
+                            showField = sidebarMinimized || compact,
                         )
                         destination == DesktopDestination.LIBRARY && libraryShowAll != null -> Column(Modifier.fillMaxSize()) {
                             // The phone keeps the grid's sort beside it, in the bar above; here it sits
@@ -5006,20 +5009,27 @@ private fun DesktopSidebar(
     onSearchFocused: () -> Unit,
 ) {
     val searchFocusRequester = remember { FocusRequester() }
-    LaunchedEffect(focusSearch) {
+    val minimized by DesktopAppearanceSettings.sidebarMinimized.collectAsState()
+    // While minimized the field lives on the Search page, so this sidebar must not claim focus.
+    LaunchedEffect(focusSearch, minimized) {
         if (focusSearch) {
-            runCatching { searchFocusRequester.requestFocus() }
-            onSearchFocused()
+            if (minimized) {
+                // The field lives on the Search page now; going there hands it the focus request.
+                onDestinationSelected(DesktopDestination.SEARCH)
+            } else {
+                runCatching { searchFocusRequester.requestFocus() }
+                onSearchFocused()
+            }
         }
     }
     val windowInfo = LocalWindowInfo.current
     var searchFocused by remember { mutableStateOf(false) }
     var restoreSearchFocus by remember { mutableStateOf(false) }
 
-    LaunchedEffect(windowInfo.isWindowFocused) {
+    LaunchedEffect(windowInfo.isWindowFocused, minimized) {
         if (!windowInfo.isWindowFocused) {
-            restoreSearchFocus = searchFocused
-        } else if (restoreSearchFocus) {
+            if (!minimized) restoreSearchFocus = searchFocused
+        } else if (restoreSearchFocus && !minimized) {
             // Let the desktop window finish its activation before asking Compose to put the native
             // text input target back in focus.
             yield()
@@ -5028,13 +5038,23 @@ private fun DesktopSidebar(
         }
     }
 
+    LaunchedEffect(minimized) {
+        if (minimized) {
+            searchFocused = false
+            restoreSearchFocus = false
+        }
+    }
+
     val titleBarEnabled by DesktopTitleBarSetting.enabled.collectAsState()
     val inlineCaption = DesktopPlatform.drawsOwnWindowFrame && !titleBarEnabled
     // Rows the listener has tucked away; keyed the same way the sidebar lists them.
     val hiddenSidebar by DesktopSidebarVisibility.hidden.collectAsState()
+    // Mac's traffic lights keep their expanded inset in the rail, so it widens to fit them.
+    val collapsedWidth = if (DesktopPlatform.isMac && inlineCaption) SIDEBAR_MAC_COLLAPSED_WIDTH else SIDEBAR_COLLAPSED_WIDTH
+    val horizontalPadding = if (minimized) SIDEBAR_RAIL_PADDING else SIDEBAR_PADDING
     Box(
         Modifier
-            .width(220.dp)
+            .width(if (minimized) collapsedWidth else SIDEBAR_WIDTH)
             .fillMaxHeight()
             .desktopWindowGlass(DesktopChromeEdge.END, fade = 0.07f),
     ) {
@@ -5046,7 +5066,13 @@ private fun DesktopSidebar(
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .padding(start = if (DesktopPlatform.isMac) 16.dp else 10.dp),
+                            .padding(
+                                start = when {
+                                    DesktopPlatform.isMac -> 16.dp
+                                    minimized -> 0.dp
+                                    else -> 10.dp
+                                },
+                            ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         DesktopWindowButtons()
@@ -5054,43 +5080,89 @@ private fun DesktopSidebar(
                 }
             }
         Column(
-            Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
+            Modifier.fillMaxSize().padding(start = horizontalPadding, end = horizontalPadding, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
         ) {
-            // Sostenuto's wordmark, aligned with the search bar's left edge; a click goes home, as an app's logo does.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                Image(
-                    painter = painterResource(Res.drawable.wordmark),
-                    contentDescription = "Sostenuto",
-                    modifier = Modifier
-                        .offset(x = -SIDEBAR_WORDMARK_INK_INSET)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
-                        .padding(vertical = 4.dp)
-                        .height(42.dp),
-                )
+            // Expanded: the wordmark and the button that folds the sidebar to its rail. Minimized:
+            // the mark alone, with the button beside it to bring the sidebar back.
+            Box(Modifier.fillMaxWidth().height(SIDEBAR_HEADER_HEIGHT), contentAlignment = Alignment.CenterStart) {
+                if (minimized) {
+                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(Res.drawable.logo),
+                                contentDescription = "Sostenuto",
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                        DesktopToolbarButton(
+                            onClick = { DesktopAppearanceSettings.setSidebarMinimized(false) },
+                            size = 28.dp,
+                        ) {
+                            Icon(
+                                BitChordIcons.ChevronRight,
+                                "Show sidebar",
+                                tint = DesktopSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Image(
+                        painter = painterResource(Res.drawable.wordmark),
+                        contentDescription = "Sostenuto",
+                        modifier = Modifier
+                            .offset(x = -SIDEBAR_WORDMARK_INK_INSET)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
+                            .padding(vertical = 4.dp)
+                            .height(42.dp),
+                    )
+                    DesktopToolbarButton(
+                        onClick = { DesktopAppearanceSettings.setSidebarMinimized(true) },
+                        size = 32.dp,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    ) {
+                        Icon(
+                            Icons.Rounded.ChevronLeft,
+                            "Hide sidebar",
+                            tint = DesktopSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(14.dp))
-            DesktopSearchField(
-                query = query,
-                onQueryChange = onQueryChange,
-                onSearch = onSearch,
-                focusRequester = searchFocusRequester,
-                onFocusChanged = { searchFocused = it },
-            )
-            Spacer(Modifier.height(20.dp))
-            DesktopSidebarItem(BitChordIcons.Home, DesktopStrings["home", "Home"], destination == DesktopDestination.LISTEN_NOW) {
+            if (minimized) {
+                Spacer(Modifier.height(12.dp))
+            } else {
+                Spacer(Modifier.height(14.dp))
+                DesktopSearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onSearch = onSearch,
+                    focusRequester = searchFocusRequester,
+                    onFocusChanged = { searchFocused = it },
+                )
+                Spacer(Modifier.height(20.dp))
+            }
+            DesktopSidebarItem(BitChordIcons.Home, DesktopStrings["home", "Home"], destination == DesktopDestination.LISTEN_NOW, collapsed = minimized) {
                 onDestinationSelected(DesktopDestination.LISTEN_NOW)
             }
-            DesktopSidebarItem(BitChordIcons.Explore, "Explore", destination == DesktopDestination.EXPLORE) {
+            DesktopSidebarItem(BitChordIcons.Explore, "Explore", destination == DesktopDestination.EXPLORE, collapsed = minimized) {
                 onDestinationSelected(DesktopDestination.EXPLORE)
             }
-            DesktopSidebarItem(Icons.Rounded.Radio, "Radio", destination == DesktopDestination.RADIO) {
+            DesktopSidebarItem(Icons.Rounded.Radio, "Radio", destination == DesktopDestination.RADIO, collapsed = minimized) {
                 onDestinationSelected(DesktopDestination.RADIO)
             }
-            DesktopSidebarItem(BitChordIcons.Library, "Library", destination == DesktopDestination.LIBRARY) {
+            DesktopSidebarItem(BitChordIcons.Library, "Library", destination == DesktopDestination.LIBRARY, collapsed = minimized) {
                 onDestinationSelected(DesktopDestination.LIBRARY)
             }
-            DesktopSidebarItem(BitChordIcons.Search, "Search", destination == DesktopDestination.SEARCH) {
+            DesktopSidebarItem(BitChordIcons.Search, "Search", destination == DesktopDestination.SEARCH, collapsed = minimized) {
                 onDestinationSelected(DesktopDestination.SEARCH)
             }
             Spacer(Modifier.height(6.dp))
@@ -5101,8 +5173,9 @@ private fun DesktopSidebar(
                     BitChordIcons.Clock,
                     "History",
                     destination == DesktopDestination.HISTORY,
-                    onClick = { onDestinationSelected(DesktopDestination.HISTORY) },
                     onHide = { DesktopSidebarVisibility.hide(HISTORY_KEY, "History") },
+                    collapsed = minimized,
+                    onClick = { onDestinationSelected(DesktopDestination.HISTORY) },
                 )
             }
             val queued by DesktopDownloadQueue.active.collectAsState()
@@ -5111,8 +5184,9 @@ private fun DesktopSidebar(
                     BitChordIcons.Download,
                     if (queued.isEmpty()) "Downloads" else "Downloads · ${queued.size}",
                     destination == DesktopDestination.DOWNLOADS,
-                    onClick = { onDestinationSelected(DesktopDestination.DOWNLOADS) },
                     onHide = { DesktopSidebarVisibility.hide(DOWNLOADS_KEY, "Downloads") },
+                    collapsed = minimized,
+                    onClick = { onDestinationSelected(DesktopDestination.DOWNLOADS) },
                 )
             }
             if (LOCAL_MUSIC_KEY !in hiddenSidebar) {
@@ -5120,8 +5194,9 @@ private fun DesktopSidebar(
                     BitChordIcons.Library,
                     "Local Music",
                     destination == DesktopDestination.LOCAL_MUSIC,
-                    onClick = { onDestinationSelected(DesktopDestination.LOCAL_MUSIC) },
                     onHide = { DesktopSidebarVisibility.hide(LOCAL_MUSIC_KEY, "Local Music") },
+                    collapsed = minimized,
+                    onClick = { onDestinationSelected(DesktopDestination.LOCAL_MUSIC) },
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -5142,6 +5217,7 @@ private fun DesktopSidebar(
                         artwork = playlist.thumbnailUrl,
                         liked = liked,
                         subtitle = if (liked) "Playlist \u2022 Auto" else "Playlist",
+                        collapsed = minimized,
                         onClick = { onOpenAccountPlaylist(playlist) },
                         onHide = {
                             DesktopSidebarVisibility.hide("account:${playlist.browseId}", playlist.title)
@@ -5155,11 +5231,12 @@ private fun DesktopSidebar(
                         openedCollectionId == playlist.id,
                         artwork = playlist.songs.firstOrNull()?.thumbnailUrl,
                         subtitle = "Playlist \u2022 ${playlist.songs.size} " + if (playlist.songs.size == 1) "song" else "songs",
+                        collapsed = minimized,
                         onClick = { onOpenLocalPlaylist(playlist) },
                         onHide = { DesktopSidebarVisibility.hide("local:${playlist.id}", playlist.title) },
                     )
                 }
-                if (visibleAccount.isEmpty() && visibleLocal.isEmpty()) {
+                if (!minimized && visibleAccount.isEmpty() && visibleLocal.isEmpty()) {
                     item {
                         Text(
                             "Your playlists will appear here",
@@ -5173,9 +5250,9 @@ private fun DesktopSidebar(
             HorizontalDivider(color = desktopChromeDivider())
             Spacer(Modifier.height(8.dp))
             if (hiddenSidebar.isNotEmpty()) {
-                DesktopSidebarRestoreRow(hiddenSidebar)
+                DesktopSidebarRestoreRow(hiddenSidebar, collapsed = minimized)
             }
-            DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen) {
+            DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen, collapsed = minimized) {
                 onOpenSettings()
             }
         }
@@ -5202,6 +5279,8 @@ private fun DesktopSidebarItem(
     subtitle: String? = null,
     /** Liked Music: Sostenuto's pink square with a heart instead of a cover. */
     liked: Boolean = false,
+    /** The minimized rail: square icon-only rows with no text. */
+    collapsed: Boolean = false,
     onClick: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -5219,88 +5298,118 @@ private fun DesktopSidebarItem(
             }
         }
     }
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .hoverable(hover)
-                .desktopHoverFill()
-                .clip(RoundedCornerShape(7.dp))
-                .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
-                .clickable(onClick = onClick)
-                .then(
-                    if (onHide == null) Modifier
-                    else Modifier.pointerInput(onHide) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
-                                    menuOpen = true
-                                    event.changes.forEach { it.consume() }
-                                }
-                            }
-                        }
-                    },
-                )
-                .padding(
-                    start = if (subtitle != null) 6.dp else 9.dp,
-                    top = if (subtitle != null) 5.dp else 7.dp,
-                    end = if (subtitle != null) DesktopScrollbarGutter else 9.dp,
-                    bottom = if (subtitle != null) 5.dp else 7.dp,
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            when {
-                liked -> Box(
+    val hideModifier = if (onHide == null) Modifier else Modifier.pointerInput(onHide) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                    menuOpen = true
+                    event.changes.forEach { it.consume() }
+                }
+            }
+        }
+    }
+    val itemModifier = Modifier
+        .hoverable(hover)
+        .desktopHoverFill()
+        .clip(RoundedCornerShape(7.dp))
+        .background(if (selected) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+        .clickable(onClick = onClick)
+        .then(hideModifier)
+    Box(
+        modifier = if (collapsed) Modifier.fillMaxWidth() else Modifier,
+        contentAlignment = if (collapsed) Alignment.Center else Alignment.TopStart,
+    ) {
+        Box(Modifier.then(if (collapsed) Modifier else Modifier.fillMaxWidth())) {
+            if (collapsed) {
+                Box(
                     Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF5B2A86), DesktopAccent))),
+                        .size(SIDEBAR_COLLAPSED_ITEM)
+                        .then(itemModifier)
+                        .semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    SidebarItemLead(icon, null, selected, subtitle, artwork, liked)
                 }
-                subtitle != null -> if (artwork != null) {
-                    DesktopArtwork(artwork, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), px = 96)
-                } else {
-                    Box(
-                        Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f)),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(BitChordIcons.MusicNote, null, tint = DesktopSecondary, modifier = Modifier.size(18.dp)) }
+            } else {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .then(itemModifier)
+                        .padding(
+                            start = if (subtitle != null) 6.dp else 9.dp,
+                            top = if (subtitle != null) 5.dp else 7.dp,
+                            end = if (subtitle != null) DesktopScrollbarGutter else 9.dp,
+                            bottom = if (subtitle != null) 5.dp else 7.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SidebarItemLead(icon, label, selected, subtitle, artwork, liked)
+                    Spacer(Modifier.width(if (subtitle != null) 12.dp else 10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            label,
+                            color = if (selected) DesktopAccent else if (subtitle != null) Color.White else DesktopSecondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (subtitle != null) {
+                            Text(
+                                subtitle,
+                                color = DesktopSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
-                else -> Icon(icon, label, tint = if (selected) DesktopAccent else DesktopSecondary, modifier = Modifier.size(18.dp))
             }
-            Spacer(Modifier.width(if (subtitle != null) 12.dp else 10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    label,
-                    color = if (selected) DesktopAccent else if (subtitle != null) Color.White else DesktopSecondary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitle != null) {
-                    Text(
-                        subtitle,
-                        color = DesktopSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            if (onHide != null) {
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(DesktopStrings["hide_from_sidebar", "Hide from sidebar"]) },
+                        onClick = {
+                            menuOpen = false
+                            onHide()
+                        },
                     )
                 }
             }
         }
-        if (onHide != null) {
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(DesktopStrings["hide_from_sidebar", "Hide from sidebar"]) },
-                    onClick = {
-                        menuOpen = false
-                        onHide()
-                    },
-                )
-            }
+    }
+}
+
+/** The icon, cover or liked-square at the head of a sidebar row, shared by both rail sizes. */
+@Composable
+private fun SidebarItemLead(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String?,
+    selected: Boolean,
+    subtitle: String?,
+    artwork: String?,
+    liked: Boolean,
+) {
+    when {
+        liked -> Box(
+            Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF5B2A86), DesktopAccent))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
+        subtitle != null -> if (artwork != null) {
+            DesktopArtwork(artwork, Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)), px = 96)
+        } else {
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(BitChordIcons.MusicNote, null, tint = DesktopSecondary, modifier = Modifier.size(18.dp)) }
+        }
+        else -> Icon(icon, label, tint = if (selected) DesktopAccent else DesktopSecondary, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -5315,51 +5424,75 @@ private const val LOCAL_MUSIC_KEY = "dest:LOCAL_MUSIC"
  * something is hidden, so an ordinary sidebar never shows it.
  */
 @Composable
-private fun DesktopSidebarRestoreRow(hidden: Map<String, String>) {
+private fun DesktopSidebarRestoreRow(hidden: Map<String, String>, collapsed: Boolean = false) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .desktopHoverFill()
-                .clip(RoundedCornerShape(7.dp))
-                .clickable { open = true }
-                .padding(horizontal = 9.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.RemoveCircleOutline,
-                null,
-                tint = DesktopSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                DesktopStrings.format("n_hidden", hidden.size, fallback = "%1\$d hidden"),
-                color = DesktopSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            hidden.forEach { (key, label) ->
-                DropdownMenuItem(
-                    text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    onClick = {
-                        DesktopSidebarVisibility.show(key)
-                        if (DesktopSidebarVisibility.hidden.value.isEmpty()) open = false
-                    },
-                )
+    val label = DesktopStrings.format("n_hidden", hidden.size, fallback = "%1\$d hidden")
+    Box(
+        modifier = if (collapsed) Modifier.fillMaxWidth() else Modifier,
+        contentAlignment = if (collapsed) Alignment.Center else Alignment.TopStart,
+    ) {
+        Box(Modifier.then(if (collapsed) Modifier else Modifier.fillMaxWidth())) {
+            if (collapsed) {
+                Box(
+                    Modifier
+                        .size(SIDEBAR_COLLAPSED_ITEM)
+                        .desktopHoverFill()
+                        .clickable { open = true }
+                        .semantics { contentDescription = label },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.RemoveCircleOutline,
+                        null,
+                        tint = DesktopSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            } else {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .desktopHoverFill()
+                        .clip(RoundedCornerShape(7.dp))
+                        .clickable { open = true }
+                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.RemoveCircleOutline,
+                        null,
+                        tint = DesktopSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        label,
+                        color = DesktopSecondary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            if (hidden.size > 1) {
-                DropdownMenuItem(
-                    text = { Text(DesktopStrings["show_all", "Show all"]) },
-                    onClick = {
-                        DesktopSidebarVisibility.showAll()
-                        open = false
-                    },
-                )
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                hidden.forEach { (key, hiddenLabel) ->
+                    DropdownMenuItem(
+                        text = { Text(hiddenLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        onClick = {
+                            DesktopSidebarVisibility.show(key)
+                            if (DesktopSidebarVisibility.hidden.value.isEmpty()) open = false
+                        },
+                    )
+                }
+                if (hidden.size > 1) {
+                    DropdownMenuItem(
+                        text = { Text(DesktopStrings["show_all", "Show all"]) },
+                        onClick = {
+                            DesktopSidebarVisibility.showAll()
+                            open = false
+                        },
+                    )
+                }
             }
         }
     }
@@ -5560,7 +5693,7 @@ private fun DesktopFrame(
     /** The column on the far side of the page — the lyrics or the queue, when one is open. */
     trailing: @Composable () -> Unit = {},
     overlay: @Composable () -> Unit = {},
-    content: @Composable (PaddingValues) -> Unit,
+    content: @Composable (PaddingValues, Boolean) -> Unit,
 ) {
     // Held out here rather than inside the constraints box.
     val haze = remember { HazeState() }
@@ -5664,6 +5797,7 @@ private fun DesktopFrame(
                                                     else -> 16.dp
                                                 },
                                             ),
+                                            compact,
                                         )
                                     }
                                     if (compact) {
@@ -6050,6 +6184,17 @@ private const val NAV_HISTORY_LIMIT = 50
 
 /** The strip at the head of the sidebar that holds the window's buttons and can be dragged by. */
 private val SIDEBAR_CAPTION_HEIGHT = 34.dp
+
+/** The sidebar expanded and minimized to its icon rail. */
+private val SIDEBAR_WIDTH = 220.dp
+private val SIDEBAR_COLLAPSED_WIDTH = 72.dp
+private val SIDEBAR_MAC_COLLAPSED_WIDTH = 88.dp
+private val SIDEBAR_PADDING = 12.dp
+
+/** Room for the centered 44dp rows and the vertical scrollbar beside them. */
+private val SIDEBAR_RAIL_PADDING = 4.dp
+private val SIDEBAR_HEADER_HEIGHT = 50.dp
+private val SIDEBAR_COLLAPSED_ITEM = 44.dp
 
 /** Transparent left margin inside wordmark.png (7 px of 144 at 42 dp high), so the tile meets the search bar. */
 private val SIDEBAR_WORDMARK_INK_INSET = 2.dp
@@ -8311,6 +8456,9 @@ internal object DesktopShelfRowChrome : ShelfRowChrome {
         val scope = rememberCoroutineScope()
         val interaction = remember { MutableInteractionSource() }
         val hovered by interaction.collectIsHoveredAsState()
+        val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
+        // The bar is only there while someone is pointing at the shelf or moving it.
+        val showScrollbar = hovered || state.isScrollInProgress
 
         /** One screenful, less a sliver so the card at the edge stays in view. */
         fun page(forward: Boolean) {
@@ -8354,10 +8502,16 @@ internal object DesktopShelfRowChrome : ShelfRowChrome {
             }
             if (state.canScrollBackward || state.canScrollForward) {
                 Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = Alignment.Center) {
-                    DesktopHorizontalScrollbar(
-                        state,
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-                    )
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showScrollbar,
+                        enter = fadeIn(tween(if (reduceMotion) 100 else 180)),
+                        exit = fadeOut(tween(if (reduceMotion) 100 else 220)),
+                    ) {
+                        DesktopHorizontalScrollbar(
+                            state,
+                            Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                        )
+                    }
                 }
             }
         }
