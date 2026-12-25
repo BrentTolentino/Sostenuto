@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -152,7 +151,7 @@ internal fun DesktopAccountSelector(
                 Spacer(Modifier.weight(1f))
                 if (busy) CircularProgressIndicator(color = DesktopAccent, modifier = Modifier.size(16.dp))
             }
-            LazyColumn(Modifier.heightIn(max = 460.dp)) {
+            DesktopLazyColumn(Modifier.heightIn(max = 460.dp)) {
                 if (accounts.isEmpty()) {
                     item {
                         Text(
@@ -398,7 +397,7 @@ internal fun DesktopSignInDialog(
                     Spacer(Modifier.width(12.dp))
                     Text(DesktopStrings["d_looking_for_browsers", "Looking for browsers…"], color = DesktopSecondary)
                 }
-                else -> LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                else -> DesktopLazyColumn(Modifier.heightIn(max = 320.dp)) {
                     val found = profiles.orEmpty()
                     if (webSignIn) {
                         item(key = "web-sign-in") {

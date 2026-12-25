@@ -115,10 +115,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -4496,63 +4494,87 @@ fun BitChordDesktopApp() {
                             downloadInProgress = downloadInProgress,
                             contentPadding = contentPadding,
                         )
-                        destination == DesktopDestination.LISTEN_NOW -> HomeScreen(
-                            state = homeState,
-                            listState = homeListState,
-                            onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
-                            onRetry = ::loadHome,
-                            refreshing = false,
-                            onRefresh = ::loadHome,
-                            pullState = rememberPullToRefreshState(),
-                            contentPadding = sharedPagePadding,
-                            title = null,
-                            signedIn = youtubeSignedIn,
-                            onSignIn = { overlays.accounts = true },
-                            onItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
-                            onLoadMore = ::loadMoreHome,
-                            loadingMore = homeLoadingMore,
-                            recentlyPlayedLoading = homeRecentsLoading,
-                            radioTitle = "Radio",
-                            onRadioClick = { destination = DesktopDestination.RADIO },
-                        )
-                        destination == DesktopDestination.RADIO -> MixesScreen(
-                            title = null,
-                            state = radioState,
-                            signedIn = youtubeSignedIn,
-                            listState = radioListState,
-                            onItemClick = { item -> openShelfItem(item, "Radio") },
-                            onRetry = { radioReloads++ },
-                            onSignIn = { overlays.accounts = true },
-                            refreshing = false,
-                            onRefresh = { radioReloads++ },
-                            pullState = rememberPullToRefreshState(),
-                            contentPadding = sharedPagePadding,
-                        )
-                        destination == DesktopDestination.EXPLORE && selectedMoodGenre != null -> Column(Modifier.fillMaxSize()) {
-                            MoodGenrePlaylistsScreen(
-                                title = selectedMoodGenre!!.title,
-                                state = moodGenreShelves,
-                                listState = moodGenreListState,
-                                onItemClick = { item -> openShelfItem(item, selectedMoodGenre?.title) },
-                                onRetry = {
-                                    moodGenreShelves = UiState.Loading
-                                    moodGenreReloads++
-                                },
-                                contentPadding = PaddingValues(bottom = sharedPagePadding.calculateBottomPadding()),
-                                modifier = Modifier.weight(1f),
+                        destination == DesktopDestination.LISTEN_NOW -> Box(Modifier.fillMaxSize()) {
+                            HomeScreen(
+                                state = homeState,
+                                listState = homeListState,
+                                onItemClick = { item, shelfTitle -> openShelfItem(item, shelfTitle) },
+                                onRetry = ::loadHome,
+                                refreshing = false,
+                                onRefresh = ::loadHome,
+                                pullState = rememberPullToRefreshState(),
+                                contentPadding = sharedPagePadding,
+                                title = null,
+                                signedIn = youtubeSignedIn,
+                                onSignIn = { overlays.accounts = true },
+                                onItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                                onLoadMore = ::loadMoreHome,
+                                loadingMore = homeLoadingMore,
+                                recentlyPlayedLoading = homeRecentsLoading,
+                                radioTitle = "Radio",
+                                onRadioClick = { destination = DesktopDestination.RADIO },
+                            )
+                            DesktopVerticalScrollbar(
+                                homeListState,
+                                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
                             )
                         }
-                        destination == DesktopDestination.EXPLORE -> ExploreScreen(
-                            state = exploreState,
-                            listState = exploreListState,
-                            onCategoryClick = ::openMoodGenre,
-                            onRetry = { exploreReloads++ },
-                            refreshing = false,
-                            onRefresh = { exploreReloads++ },
-                            pullState = rememberPullToRefreshState(),
-                            contentPadding = sharedPagePadding,
-                            showTitle = false,
-                        )
+                        destination == DesktopDestination.RADIO -> Box(Modifier.fillMaxSize()) {
+                            MixesScreen(
+                                title = null,
+                                state = radioState,
+                                signedIn = youtubeSignedIn,
+                                listState = radioListState,
+                                onItemClick = { item -> openShelfItem(item, "Radio") },
+                                onRetry = { radioReloads++ },
+                                onSignIn = { overlays.accounts = true },
+                                refreshing = false,
+                                onRefresh = { radioReloads++ },
+                                pullState = rememberPullToRefreshState(),
+                                contentPadding = sharedPagePadding,
+                            )
+                            DesktopVerticalScrollbar(
+                                radioListState,
+                                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                            )
+                        }
+                        destination == DesktopDestination.EXPLORE && selectedMoodGenre != null -> Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                MoodGenrePlaylistsScreen(
+                                    title = selectedMoodGenre!!.title,
+                                    state = moodGenreShelves,
+                                    listState = moodGenreListState,
+                                    onItemClick = { item -> openShelfItem(item, selectedMoodGenre?.title) },
+                                    onRetry = {
+                                        moodGenreShelves = UiState.Loading
+                                        moodGenreReloads++
+                                    },
+                                    contentPadding = PaddingValues(bottom = sharedPagePadding.calculateBottomPadding()),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                DesktopVerticalScrollbar(
+                                    moodGenreListState,
+                                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                                )
+                            }
+                        }
+                        destination == DesktopDestination.EXPLORE -> Box(Modifier.fillMaxSize()) {
+                            ExploreScreen(
+                                state = exploreState,
+                                listState = exploreListState,
+                                onCategoryClick = ::openMoodGenre,
+                                onRetry = { exploreReloads++ },
+                                refreshing = false,
+                                onRefresh = { exploreReloads++ },
+                                pullState = rememberPullToRefreshState(),
+                                contentPadding = sharedPagePadding,
+                                showTitle = false,
+                            )
+                            DesktopVerticalScrollbar(
+                                exploreListState,
+                                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                            )
+                        }
                         destination == DesktopDestination.SEARCH -> SearchScreen(
                             query = query,
                             onQueryChange = ::editQuery,
@@ -4675,61 +4697,73 @@ fun BitChordDesktopApp() {
                             LaunchedEffect(spotifyCanvasCookie) {
                                 if (spotifyLibraryNeedsSignIn && spotifyCanvasCookie.isNotBlank()) openSpotifyLibrary()
                             }
-                            LibraryGridPage(
-                                shelf = libraryShowAll!!,
-                                gridState = libraryGridState,
-                                onItemClick = ::openLibraryItem,
-                                onItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
-                                contentPadding = PaddingValues(bottom = sharedPagePadding.calculateBottomPadding()),
-                                modifier = Modifier.weight(1f),
-                                onNewPlaylist = { overlays.playlistDialog = true }
-                                    .takeIf { libraryShowAll?.title == PLAYLISTS_SHELF },
-                            )
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                LibraryGridPage(
+                                    shelf = libraryShowAll!!,
+                                    gridState = libraryGridState,
+                                    onItemClick = ::openLibraryItem,
+                                    onItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                                    contentPadding = PaddingValues(bottom = sharedPagePadding.calculateBottomPadding()),
+                                    modifier = Modifier.fillMaxSize(),
+                                    onNewPlaylist = { overlays.playlistDialog = true }
+                                        .takeIf { libraryShowAll?.title == PLAYLISTS_SHELF },
+                                )
+                                DesktopVerticalScrollbar(
+                                    libraryGridState,
+                                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                                )
+                            }
                         }
-                        destination == DesktopDestination.LIBRARY -> LibraryScreen(
-                            signedIn = youtubeSignedIn,
-                            state = libraryState,
-                            listState = libraryListState,
-                            onShelfItemClick = ::openLibraryItem,
-                            onShelfItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
-                            onNewPlaylist = { overlays.playlistDialog = true },
-                            onImportSpotifyPlaylist = { spotifyImportOpen = true },
-                            onShowAll = { shelf -> libraryShowAll = shelf },
-                            replay = {
-                                // The phone's wallet of Replay cards, or nothing until there is
-                                // listening to deal them from.
-                                val cards = remember(replaySummary) { replaySummary.heroCards() }
-                                if (!replaySummary.isEmpty && cards.isNotEmpty()) {
-                                    ShelfRow(
-                                        modifier = Modifier.padding(vertical = 6.dp),
-                                        contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        items(cards, key = { it.label }) { card ->
-                                            ReplayCreditCard(
-                                                label = card.label,
-                                                value = card.value,
-                                                detail = card.detail,
-                                                artworkUrl = card.artworkUrl,
-                                                holder = replayHolder,
-                                                memberSince = replaySummary.memberSince(),
-                                                onClick = { overlays.replay = true },
-                                                modifier = Modifier.width(300.dp),
-                                            )
+                        destination == DesktopDestination.LIBRARY -> Box(Modifier.fillMaxSize()) {
+                            LibraryScreen(
+                                signedIn = youtubeSignedIn,
+                                state = libraryState,
+                                listState = libraryListState,
+                                onShelfItemClick = ::openLibraryItem,
+                                onShelfItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
+                                onNewPlaylist = { overlays.playlistDialog = true },
+                                onImportSpotifyPlaylist = { spotifyImportOpen = true },
+                                onShowAll = { shelf -> libraryShowAll = shelf },
+                                replay = {
+                                    // The phone's wallet of Replay cards, or nothing until there is
+                                    // listening to deal them from.
+                                    val cards = remember(replaySummary) { replaySummary.heroCards() }
+                                    if (!replaySummary.isEmpty && cards.isNotEmpty()) {
+                                        ShelfRow(
+                                            modifier = Modifier.padding(vertical = 6.dp),
+                                            contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            items(cards, key = { it.label }) { card ->
+                                                ReplayCreditCard(
+                                                    label = card.label,
+                                                    value = card.value,
+                                                    detail = card.detail,
+                                                    artworkUrl = card.artworkUrl,
+                                                    holder = replayHolder,
+                                                    memberSince = replaySummary.memberSince(),
+                                                    onClick = { overlays.replay = true },
+                                                    modifier = Modifier.width(300.dp),
+                                                )
+                                            }
                                         }
                                     }
-                                }
-                            },
-                            onSignIn = { overlays.accounts = true },
-                            onRetry = ::reloadLibrary,
-                            refreshing = false,
-                            onRefresh = ::reloadLibrary,
-                            pullState = rememberPullToRefreshState(),
-                            contentPadding = sharedPagePadding,
-                            links = libraryLinks,
-                            deviceItems = libraryDeviceItems,
-                            showTitle = false,
-                        )
+                                },
+                                onSignIn = { overlays.accounts = true },
+                                onRetry = ::reloadLibrary,
+                                refreshing = false,
+                                onRefresh = ::reloadLibrary,
+                                pullState = rememberPullToRefreshState(),
+                                contentPadding = sharedPagePadding,
+                                links = libraryLinks,
+                                deviceItems = libraryDeviceItems,
+                                showTitle = false,
+                            )
+                            DesktopVerticalScrollbar(
+                                libraryListState,
+                                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                            )
+                        }
                         destination == DesktopDestination.HISTORY -> DesktopHistoryPage(
                             // The account's history when there is one, and what
                             // this computer played when there is not.
@@ -5095,7 +5129,7 @@ private fun DesktopSidebar(
             Spacer(Modifier.height(12.dp))
             val visibleAccount = accountPlaylists.filterNot { "account:${it.browseId}" in hiddenSidebar }
             val visibleLocal = localPlaylists.filterNot { "local:${it.id}" in hiddenSidebar }
-            LazyColumn(
+            DesktopLazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 8.dp),
             ) {
@@ -5208,7 +5242,12 @@ private fun DesktopSidebarItem(
                         }
                     },
                 )
-                .padding(horizontal = if (subtitle != null) 6.dp else 9.dp, vertical = if (subtitle != null) 5.dp else 7.dp),
+                .padding(
+                    start = if (subtitle != null) 6.dp else 9.dp,
+                    top = if (subtitle != null) 5.dp else 7.dp,
+                    end = if (subtitle != null) DesktopScrollbarGutter else 9.dp,
+                    bottom = if (subtitle != null) 5.dp else 7.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
@@ -5773,7 +5812,7 @@ private fun DesktopArtistPage(
                 // not buried under a hundred rows.
                 val top = artist.songs.take(MAX_ARTIST_SONGS)
                 Box(Modifier.fillMaxSize()) {
-                    LazyColumn(
+                    DesktopLazyColumn(
                         contentPadding = pagePadding(bottom = 32.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
@@ -6029,7 +6068,7 @@ private fun DesktopHistoryPage(
 ) {
     DesktopPageScaffold(contentPadding) {
         val isCurrentRow = rememberPlayingRowMatcher(history)
-        LazyColumn(
+        DesktopLazyColumn(
             contentPadding = pagePadding(start = DesktopPageGutter, end = DesktopPageGutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -6249,21 +6288,29 @@ private fun DesktopLocalScanBar(scan: DesktopLocalScanUi) {
             }
         }
         if (showSkipped && scan.progress == null && scan.skipped.isNotEmpty()) {
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 180.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                scan.skipped.forEach { item ->
-                    Text(
-                        "${item.path} — ${item.reason}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DesktopSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(vertical = 2.dp),
+            val skippedScroll = rememberScrollState()
+            Box(Modifier.fillMaxWidth().heightIn(max = 180.dp)) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(skippedScroll)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    scan.skipped.forEach { item ->
+                        Text(
+                            "${item.path} — ${item.reason}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DesktopSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                    }
+                }
+                Box(Modifier.matchParentSize()) {
+                    DesktopVerticalScrollbar(
+                        skippedScroll,
+                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
                     )
                 }
             }
@@ -6311,10 +6358,10 @@ private fun DesktopLibrarySongContent(
     if (songs.isEmpty()) {
         DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
     } else if (view == DesktopLibraryView.GRID) {
-        LazyVerticalGrid(
+        DesktopLazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 150.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = pagePadding(bottom = 32.dp),
+            contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -6333,9 +6380,9 @@ private fun DesktopLibrarySongContent(
         }
     } else {
         val isCurrentRow = rememberPlayingRowMatcher(songs)
-        LazyColumn(
+        DesktopLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = pagePadding(bottom = 32.dp),
+            contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(songs, key = Song::videoId) { song ->
@@ -6362,10 +6409,10 @@ private fun DesktopLibraryGroupingContent(
     if (groups.isEmpty()) {
         DesktopEmptyPage(BitChordIcons.Search, "Nothing here yet", "Music will be grouped as it is added.")
     } else if (view == DesktopLibraryView.GRID) {
-        LazyVerticalGrid(
+        DesktopLazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 150.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = pagePadding(bottom = 32.dp),
+            contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -6383,9 +6430,9 @@ private fun DesktopLibraryGroupingContent(
             }
         }
     } else {
-        LazyColumn(
+        DesktopLazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = pagePadding(bottom = 32.dp),
+            contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(groups, key = { it.key }) { group ->
@@ -6552,7 +6599,7 @@ private fun DesktopSettingsScreen(
                     )
                 }
                 CompositionLocalProvider(LocalSettingsQuery provides settingsQuery.trim()) {
-                LazyColumn(
+                DesktopLazyColumn(
                     modifier = Modifier.weight(1f),
                     state = listState,
                     contentPadding = pagePadding(top = 12.dp, bottom = 28.dp),
@@ -7358,7 +7405,7 @@ private fun DesktopLicensesPage(onDismiss: () -> Unit) {
             color = DesktopSecondary,
             style = MaterialTheme.typography.bodySmall,
         )
-        LazyColumn(
+        DesktopLazyColumn(
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -7677,7 +7724,7 @@ private fun DesktopCollectionPage(
     }.joinToString(" • ").uppercase()
     DesktopPageScaffold(contentPadding) {
         val isCurrentRow = rememberPlayingRowMatcher(songs)
-        LazyColumn(
+        DesktopLazyColumn(
             contentPadding = pagePadding(
                 start = DesktopPageGutter,
                 top = DesktopPageGutter,
@@ -8279,31 +8326,40 @@ internal object DesktopShelfRowChrome : ShelfRowChrome {
             DesktopHorizontalScroll.ticks.collect { tick -> state.scrollBy(tick * SHELF_WHEEL_STEP) }
         }
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .hoverable(interaction)
-                // A row can be taken hold of and pulled, which is the first thing anyone tries.
-                .draggable(
-                    state = rememberDraggableState { delta -> scope.launch { state.scrollBy(-delta) } },
-                    orientation = Orientation.Horizontal,
-                ),
-        ) {
-            row()
-            DesktopShelfArrow(
-                alignment = Alignment.CenterStart,
-                icon = Icons.Rounded.ChevronLeft,
-                description = DesktopStrings["d_scroll_left", "Scroll left"],
-                visible = hovered && state.canScrollBackward,
-                onClick = { page(forward = false) },
-            )
-            DesktopShelfArrow(
-                alignment = Alignment.CenterEnd,
-                icon = BitChordIcons.ChevronRight,
-                description = DesktopStrings["d_scroll_right", "Scroll right"],
-                visible = hovered && state.canScrollForward,
-                onClick = { page(forward = true) },
-            )
+        Column(Modifier.fillMaxWidth().hoverable(interaction)) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    // A row can be taken hold of and pulled, which is the first thing anyone tries.
+                    .draggable(
+                        state = rememberDraggableState { delta -> scope.launch { state.scrollBy(-delta) } },
+                        orientation = Orientation.Horizontal,
+                    ),
+            ) {
+                row()
+                DesktopShelfArrow(
+                    alignment = Alignment.CenterStart,
+                    icon = Icons.Rounded.ChevronLeft,
+                    description = DesktopStrings["d_scroll_left", "Scroll left"],
+                    visible = hovered && state.canScrollBackward,
+                    onClick = { page(forward = false) },
+                )
+                DesktopShelfArrow(
+                    alignment = Alignment.CenterEnd,
+                    icon = BitChordIcons.ChevronRight,
+                    description = DesktopStrings["d_scroll_right", "Scroll right"],
+                    visible = hovered && state.canScrollForward,
+                    onClick = { page(forward = true) },
+                )
+            }
+            if (state.canScrollBackward || state.canScrollForward) {
+                Box(Modifier.fillMaxWidth().height(8.dp), contentAlignment = Alignment.Center) {
+                    DesktopHorizontalScrollbar(
+                        state,
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp),
+                    )
+                }
+            }
         }
     }
 }

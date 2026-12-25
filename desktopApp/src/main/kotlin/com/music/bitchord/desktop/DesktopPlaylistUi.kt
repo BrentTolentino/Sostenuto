@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -137,7 +137,7 @@ internal fun DesktopPlaylistDialog(
                 color = DesktopSecondary,
                 modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
             )
-            else -> LazyColumn(Modifier.heightIn(max = 320.dp)) {
+            else -> DesktopLazyColumn(Modifier.heightIn(max = 320.dp)) {
                 if (account.isNotEmpty()) {
                     item(key = "heading:account") { DialogSectionHeading("On your account") }
                     items(account.size, key = { account[it].playlistId }) { index ->
@@ -401,12 +401,21 @@ internal fun DesktopReorderPlaylistDialog(
                 modifier = Modifier.fillMaxWidth().height(380.dp),
             ) { openContextMenu ->
                 CompositionLocalProvider(LocalDesktopContextMenu provides openContextMenu) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                        ReorderableSongList(
-                            songs = state.data,
-                            draft = draft,
-                            onReorder = { draft = it },
-                        )
+                    val reorderScroll = rememberScrollState()
+                    Box(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().verticalScroll(reorderScroll)) {
+                            ReorderableSongList(
+                                songs = state.data,
+                                draft = draft,
+                                onReorder = { draft = it },
+                            )
+                        }
+                        Box(Modifier.matchParentSize()) {
+                            DesktopVerticalScrollbar(
+                                reorderScroll,
+                                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                            )
+                        }
                     }
                 }
             }

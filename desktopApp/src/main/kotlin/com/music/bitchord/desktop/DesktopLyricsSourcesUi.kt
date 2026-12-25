@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -90,13 +91,27 @@ internal fun DesktopLyricsSourcesDialog(
         // window, taking Reset and Done with it. A plain Column inside, not a lazy list — the
         // drag-reorder measures itself against the rows it has, and a lazy list would recycle one
         // out from under the pointer.
-        Column(
+        val scroll = rememberScrollState()
+        Box(
             Modifier
                 .fillMaxWidth()
-                .then(desktopPanelBody(cardMax = 340.dp))
-                .verticalScroll(rememberScrollState()),
+                .then(desktopPanelBody(cardMax = 340.dp)),
         ) {
-            ReorderableSourceList(order, enabled, onReorder, onToggle)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .desktopPanelScrollFade()
+                    .verticalScroll(scroll)
+                    .padding(end = panelScrollbarGutter()),
+            ) {
+                ReorderableSourceList(order, enabled, onReorder, onToggle)
+            }
+            Box(Modifier.matchParentSize()) {
+                DesktopVerticalScrollbar(
+                    scroll,
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                )
+            }
         }
         DesktopCardRule()
         // Not a source to ask or not: a rule about what to do once one has answered.

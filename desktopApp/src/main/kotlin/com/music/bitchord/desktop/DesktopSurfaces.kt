@@ -149,9 +149,20 @@ internal fun ColumnScope.desktopPanelBody(
     cardMin: Dp = 0.dp,
     fill: Boolean = false,
 ): Modifier = if (LocalDesktopPanelIsPage.current) {
-    // The rows fade out at the foot of the page rather than being sliced off by the actions below.
+    Modifier.weight(1f, fill = fill)
+} else {
+    Modifier.heightIn(min = cardMin, max = cardMax)
+}
+
+/**
+ * The rows fade out at the foot of a page rather than being sliced off by the actions below.
+ *
+ * Applied to the scrolling content rather than the box around it, so a scrollbar drawn beside that
+ * content keeps its full strength down to the bottom edge.
+ */
+@Composable
+internal fun Modifier.desktopPanelScrollFade(): Modifier = if (LocalDesktopPanelIsPage.current) {
     Modifier
-        .weight(1f, fill = fill)
         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             drawContent()
@@ -166,7 +177,7 @@ internal fun ColumnScope.desktopPanelBody(
             )
         }
 } else {
-    Modifier.heightIn(min = cardMin, max = cardMax)
+    this
 }
 
 /**

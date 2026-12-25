@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -684,7 +685,8 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () ->
         properties = PopupProperties(focusable = true),
     ) {
         val shape = RoundedCornerShape(12.dp)
-        Column(
+        val scroll = rememberScrollState()
+        Box(
             Modifier
                 .widthIn(min = 232.dp, max = 300.dp)
                 // Grows out of the corner by the button: the top when it hangs below, the bottom
@@ -700,10 +702,17 @@ private fun DesktopMenuSurface(onDismiss: () -> Unit, content: @Composable () ->
                 .padding(vertical = 6.dp)
                 // A menu with every optional row on it is taller than a small window; capped and
                 // scrolled rather than run off the screen.
-                .heightIn(max = 460.dp)
-                .verticalScroll(rememberScrollState()),
+                .heightIn(max = 460.dp),
         ) {
-            content()
+            Column(Modifier.verticalScroll(scroll)) {
+                content()
+            }
+            Box(Modifier.matchParentSize()) {
+                DesktopVerticalScrollbar(
+                    scroll,
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                )
+            }
         }
     }
 }

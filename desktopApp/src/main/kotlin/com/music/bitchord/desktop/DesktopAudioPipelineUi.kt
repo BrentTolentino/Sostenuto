@@ -89,108 +89,121 @@ internal fun DesktopAudioPipelineDialog(
 ) {
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 460) {
         // Scrolls: the five stages are taller than a laptop window, and the output was cut off.
-        Column(
-            desktopPanelBody(cardMax = 680.dp).verticalScroll(rememberScrollState()).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
+        val scroll = rememberScrollState()
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(desktopPanelBody(cardMax = 680.dp)),
         ) {
-            Text(
-                DesktopStrings["audio_pipeline", "Audio pipeline"],
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(bottom = 16.dp),
-            )
-            val fidelity = pipeline.fidelity()
-            DesktopFidelitySummary(fidelity)
-            Spacer(Modifier.height(10.dp))
-            BitPerfectVerdict(pipeline)
-            Spacer(Modifier.height(18.dp))
-            val still = LocalReduceMotion.current
-            // One signal for the whole chain: a pulse that leaves Source and runs, at one steady
-            // speed, through every stage to Output, with a second one half a lap behind it.
-            val flow = if (still) remember { mutableFloatOf(-1f) } else rememberInfiniteTransition(label = "signal")
-                .animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), label = "signalPulse")
-            val linkColor = scoreColor(fidelity.score)
-            val line = remember(flow) { SignalLine(flow) }
-            Column(Modifier.signalLine(line, linkColor)) {
-            // The engine's own copy, so Source and Decoder cannot disagree while an upgrade lands.
-            val source = pipeline.sourceFormat ?: format
-            PipelineStage(DesktopStrings["pipeline_source", "Source"], Icons.Rounded.CloudDownload, 0, line, linkColor) {
-                PipelineRow(DesktopStrings["pipeline_format", "Format"], source?.codecLabel)
-                PipelineRow(DesktopStrings["pipeline_bitrate", "Bitrate"], source?.kbps?.let { "$it kbps" })
-                PipelineRow(
-                    DesktopStrings["pipeline_sample_rate", "Sample rate"],
-                    source?.sampleRateHz?.let { "${it / 1000.0} kHz" },
+            Column(
+                Modifier.fillMaxWidth().desktopPanelScrollFade().verticalScroll(scroll).padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                Text(
+                    DesktopStrings["audio_pipeline", "Audio pipeline"],
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(bottom = 16.dp),
                 )
-                PipelineRow(DesktopStrings["pipeline_bit_depth", "Bit depth"], source?.bitDepth?.let { "$it-bit" })
-                PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(source?.channels))
-                PipelineRow(DesktopStrings["source", "Source"], sourceName)
-            }
-            PipelineStage(DesktopStrings["pipeline_decoder", "Decoder"], Icons.Rounded.Memory, 1, line, linkColor) {
-                PipelineRow(DesktopStrings["pipeline_decoder_name", "Decoder"], pipeline.decoderLabel)
-                PipelineRow(
-                    DesktopStrings["pipeline_io_rate", "Decoded rate"],
-                    pipeline.decodedSampleRateHz?.let { "${it / 1000.0} kHz" },
-                )
-                PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.decodedChannels))
-            }
-            PipelineStage(DesktopStrings["pipeline_resampler", "Resampler"], Icons.Rounded.GraphicEq, 2, line, linkColor) {
-                PipelineRow(
-                    DesktopStrings["pipeline_resampler", "Resampler"],
-                    // The system mixer's shared mode is never bit-perfect: it mixes and may
-                    // convert after this stage.
-                    when {
-                        pipeline.resampling ->
-                            "${pipeline.decodedSampleRateHz?.div(1000.0)} kHz → ${pipeline.outputSampleRateHz?.div(1000.0)} kHz"
-                        pipeline.windowsResampling ->
-                            DesktopStrings["d_windows_resamples", "By Windows"] +
-                                ": ${pipeline.outputSampleRateHz?.div(1000.0)} kHz → ${pipeline.device?.sampleRateHz?.div(1000.0)} kHz"
-                        else -> DesktopStrings["d_no_rate_change", "No rate change"]
-                    },
-                )
-            }
-            PipelineStage(DesktopStrings["pipeline_dsp", "DSP"], Icons.Rounded.Equalizer, 3, line, linkColor) {
-                PipelineRow(
-                    DesktopStrings["equalizer", "Equalizer"],
-                    if (pipeline.equalizerEnabled) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
-                )
-                PipelineRow(
-                    DesktopStrings["spatial_audio", "Spatial audio"],
-                    if (pipeline.spatialAudio) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
-                )
-                PipelineRow(
-                    DesktopStrings["d_volume_leveling", "Volume leveling"],
-                    pipeline.levelingDb?.let { "%+.1f dB".format(it) } ?: DesktopStrings["off", "Off"],
-                )
-                PipelineRow(
-                    DesktopStrings["skip_silence", "Skip silence"],
-                    if (pipeline.skipSilence) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
-                )
-            }
-            PipelineStage(DesktopStrings["pipeline_output_device", "Output"], Icons.Rounded.Speaker, 4, line, linkColor, last = true) {
-                PipelineRow(DesktopStrings["pipeline_output_api", "Output API"], pipeline.outputApi ?: "—")
-                PipelineRow(DesktopStrings["pipeline_device_name", "Device"], pipeline.deviceName)
-                PipelineRow(
-                    DesktopStrings["pipeline_pcm_format", "PCM format"],
-                    pipeline.outputBytesPerSample?.let {
-                        if (pipeline.outputIsFloat == true) "32-bit float" else "${it * 8}-bit"
-                    },
-                )
-                PipelineRow(
-                    DesktopStrings["pipeline_sample_rate", "Sample rate"],
-                    pipeline.outputSampleRateHz?.let { "${it / 1000.0} kHz" },
-                )
-                PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.outputChannels))
-                pipeline.device?.let {
+                val fidelity = pipeline.fidelity()
+                DesktopFidelitySummary(fidelity)
+                Spacer(Modifier.height(10.dp))
+                BitPerfectVerdict(pipeline)
+                Spacer(Modifier.height(18.dp))
+                val still = LocalReduceMotion.current
+                // One signal for the whole chain: a pulse that leaves Source and runs, at one steady
+                // speed, through every stage to Output, with a second one half a lap behind it.
+                val flow = if (still) remember { mutableFloatOf(-1f) } else rememberInfiniteTransition(label = "signal")
+                    .animateFloat(0f, 1f, infiniteRepeatable(tween(3200, easing = LinearEasing), RepeatMode.Restart), label = "signalPulse")
+                val linkColor = scoreColor(fidelity.score)
+                val line = remember(flow) { SignalLine(flow) }
+                Column(Modifier.signalLine(line, linkColor)) {
+                // The engine's own copy, so Source and Decoder cannot disagree while an upgrade lands.
+                val source = pipeline.sourceFormat ?: format
+                PipelineStage(DesktopStrings["pipeline_source", "Source"], Icons.Rounded.CloudDownload, 0, line, linkColor) {
+                    PipelineRow(DesktopStrings["pipeline_format", "Format"], source?.codecLabel)
+                    PipelineRow(DesktopStrings["pipeline_bitrate", "Bitrate"], source?.kbps?.let { "$it kbps" })
                     PipelineRow(
-                        DesktopStrings["pipeline_device_format", "Windows format"],
-                        "${if (it.isFloat) "32-bit float" else "${it.bits}-bit"} · ${it.sampleRateHz / 1000.0} kHz",
+                        DesktopStrings["pipeline_sample_rate", "Sample rate"],
+                        source?.sampleRateHz?.let { "${it / 1000.0} kHz" },
+                    )
+                    PipelineRow(DesktopStrings["pipeline_bit_depth", "Bit depth"], source?.bitDepth?.let { "$it-bit" })
+                    PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(source?.channels))
+                    PipelineRow(DesktopStrings["source", "Source"], sourceName)
+                }
+                PipelineStage(DesktopStrings["pipeline_decoder", "Decoder"], Icons.Rounded.Memory, 1, line, linkColor) {
+                    PipelineRow(DesktopStrings["pipeline_decoder_name", "Decoder"], pipeline.decoderLabel)
+                    PipelineRow(
+                        DesktopStrings["pipeline_io_rate", "Decoded rate"],
+                        pipeline.decodedSampleRateHz?.let { "${it / 1000.0} kHz" },
+                    )
+                    PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.decodedChannels))
+                }
+                PipelineStage(DesktopStrings["pipeline_resampler", "Resampler"], Icons.Rounded.GraphicEq, 2, line, linkColor) {
+                    PipelineRow(
+                        DesktopStrings["pipeline_resampler", "Resampler"],
+                        // The system mixer's shared mode is never bit-perfect: it mixes and may
+                        // convert after this stage.
+                        when {
+                            pipeline.resampling ->
+                                "${pipeline.decodedSampleRateHz?.div(1000.0)} kHz → ${pipeline.outputSampleRateHz?.div(1000.0)} kHz"
+                            pipeline.windowsResampling ->
+                                DesktopStrings["d_windows_resamples", "By Windows"] +
+                                    ": ${pipeline.outputSampleRateHz?.div(1000.0)} kHz → ${pipeline.device?.sampleRateHz?.div(1000.0)} kHz"
+                            else -> DesktopStrings["d_no_rate_change", "No rate change"]
+                        },
                     )
                 }
-                PipelineRow(
-                    DesktopStrings["pipeline_buffers", "Buffer"],
-                    pipeline.bufferBytes.takeIf { it > 0 }?.let { "${it / 1024} KB" },
-                )
+                PipelineStage(DesktopStrings["pipeline_dsp", "DSP"], Icons.Rounded.Equalizer, 3, line, linkColor) {
+                    PipelineRow(
+                        DesktopStrings["equalizer", "Equalizer"],
+                        if (pipeline.equalizerEnabled) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
+                    )
+                    PipelineRow(
+                        DesktopStrings["spatial_audio", "Spatial audio"],
+                        if (pipeline.spatialAudio) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
+                    )
+                    PipelineRow(
+                        DesktopStrings["d_volume_leveling", "Volume leveling"],
+                        pipeline.levelingDb?.let { "%+.1f dB".format(it) } ?: DesktopStrings["off", "Off"],
+                    )
+                    PipelineRow(
+                        DesktopStrings["skip_silence", "Skip silence"],
+                        if (pipeline.skipSilence) DesktopStrings["on", "On"] else DesktopStrings["off", "Off"],
+                    )
+                }
+                PipelineStage(DesktopStrings["pipeline_output_device", "Output"], Icons.Rounded.Speaker, 4, line, linkColor, last = true) {
+                    PipelineRow(DesktopStrings["pipeline_output_api", "Output API"], pipeline.outputApi ?: "—")
+                    PipelineRow(DesktopStrings["pipeline_device_name", "Device"], pipeline.deviceName)
+                    PipelineRow(
+                        DesktopStrings["pipeline_pcm_format", "PCM format"],
+                        pipeline.outputBytesPerSample?.let {
+                            if (pipeline.outputIsFloat == true) "32-bit float" else "${it * 8}-bit"
+                        },
+                    )
+                    PipelineRow(
+                        DesktopStrings["pipeline_sample_rate", "Sample rate"],
+                        pipeline.outputSampleRateHz?.let { "${it / 1000.0} kHz" },
+                    )
+                    PipelineRow(DesktopStrings["pipeline_channels", "Channels"], channelLabel(pipeline.outputChannels))
+                    pipeline.device?.let {
+                        PipelineRow(
+                            DesktopStrings["pipeline_device_format", "Windows format"],
+                            "${if (it.isFloat) "32-bit float" else "${it.bits}-bit"} · ${it.sampleRateHz / 1000.0} kHz",
+                        )
+                    }
+                    PipelineRow(
+                        DesktopStrings["pipeline_buffers", "Buffer"],
+                        pipeline.bufferBytes.takeIf { it > 0 }?.let { "${it / 1024} KB" },
+                    )
+                }
+                }
             }
+            Box(Modifier.matchParentSize()) {
+                DesktopVerticalScrollbar(
+                    scroll,
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                )
             }
         }
     }

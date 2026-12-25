@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -77,7 +76,7 @@ internal fun DesktopDownloadManagerDialog(onDismiss: () -> Unit) {
                 Text(DesktopStrings["nothing_downloading", "Nothing downloading."], color = DesktopSecondary)
             }
         } else {
-            LazyColumn(
+            DesktopLazyColumn(
                 Modifier.fillMaxWidth().heightIn(max = 360.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

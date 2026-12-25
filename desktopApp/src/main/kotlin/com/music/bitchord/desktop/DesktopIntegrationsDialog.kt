@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -64,19 +65,36 @@ internal fun DesktopIntegrationsDialog(
     var editing by remember { mutableStateOf<DiscordField?>(null) }
 
     DesktopDialogPanel(onDismiss = onDismiss, maxWidth = 460) {
-        Column(
-            desktopPanelBody(cardMax = 620.dp).verticalScroll(rememberScrollState()),
+        val scroll = rememberScrollState()
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .then(desktopPanelBody(cardMax = 620.dp)),
         ) {
-            Text(
-                DesktopStrings["account_integrations", "Account & integrations"],
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                modifier = Modifier.padding(start = panelInset(20.dp), end = panelInset(20.dp), top = 18.dp, bottom = 12.dp),
-            )
-            SpotifySection(spotify)
-            DiscordSection(song, onOpenDiscordToken, onChoose = { choosing = it }, onEdit = { editing = it })
-            ScrobblingSection(onOpenLastfm, onOpenListenBrainz)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .desktopPanelScrollFade()
+                    .verticalScroll(scroll)
+                    .padding(end = panelScrollbarGutter()),
+            ) {
+                Text(
+                    DesktopStrings["account_integrations", "Account & integrations"],
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                    modifier = Modifier.padding(start = panelInset(20.dp), end = panelInset(20.dp), top = 18.dp, bottom = 12.dp),
+                )
+                SpotifySection(spotify)
+                DiscordSection(song, onOpenDiscordToken, onChoose = { choosing = it }, onEdit = { editing = it })
+                ScrobblingSection(onOpenLastfm, onOpenListenBrainz)
+            }
+            Box(Modifier.matchParentSize()) {
+                DesktopVerticalScrollbar(
+                    scroll,
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                )
+            }
         }
         DesktopCardRule()
         Row(

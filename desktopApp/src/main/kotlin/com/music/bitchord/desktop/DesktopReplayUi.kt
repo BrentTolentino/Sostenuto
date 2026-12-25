@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -87,7 +86,7 @@ internal fun DesktopReplayPage(
 ) {
     // The mesh behind this page is painted by the frame, so the chrome is tinted by it too.
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+        DesktopLazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
             item("heading") {
                 // No arrow of its own: the top bar's back is the way out, as the gesture is on
                 // Android.
@@ -115,7 +114,7 @@ internal fun DesktopReplayPage(
 
             if (summary.isEmpty) {
                 item("empty") { EmptyReplay(period) }
-                return@LazyColumn
+                return@DesktopLazyColumn
             }
 
             item("cards") {

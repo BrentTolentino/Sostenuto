@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -425,22 +426,34 @@ internal fun DesktopSpotifyImportDialog(
                 ).joinToString("\n"),
             )
             if (missed.isNotEmpty()) {
-                Column(
+                val missedScroll = rememberScrollState()
+                Box(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = panelInset(22.dp))
                         .heightIn(max = 200.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.06f))
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .background(Color.White.copy(alpha = 0.06f)),
                 ) {
-                    missed.forEach { track ->
-                        Text(
-                            if (track.artist.isBlank()) track.title else "${track.title} · ${track.artist}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DesktopSecondary,
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(missedScroll)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        missed.forEach { track ->
+                            Text(
+                                if (track.artist.isBlank()) track.title else "${track.title} · ${track.artist}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DesktopSecondary,
+                            )
+                        }
+                    }
+                    Box(Modifier.matchParentSize()) {
+                        DesktopVerticalScrollbar(
+                            missedScroll,
+                            Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
                         )
                     }
                 }

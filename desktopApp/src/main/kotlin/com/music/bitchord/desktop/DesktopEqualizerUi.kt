@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -119,30 +120,44 @@ internal fun DesktopEqualizerDialog(onDismiss: () -> Unit) {
         // Off, the apparatus below reads as unavailable rather than merely idle: dimmed, and it
         // stops answering the pointer, so nobody drags a band wondering why nothing changed.
         val alpha by animateFloatAsState(if (enabled) 1f else 0.38f, label = "equalizerEnabled")
-        Column(
+        val scroll = rememberScrollState()
+        Box(
             Modifier
                 .graphicsLayer { this.alpha = alpha }
                 .then(if (enabled) Modifier else Modifier.pointerInput(Unit) {})
-                .then(desktopPanelBody(cardMax = 520.dp))
-                .verticalScroll(rememberScrollState()),
+                .then(desktopPanelBody(cardMax = 520.dp)),
         ) {
-            Spacer(Modifier.height(14.dp))
-            ModeTabs(mode, DesktopEqualizerSettings::setMode)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .desktopPanelScrollFade()
+                    .verticalScroll(scroll)
+                    .padding(end = panelScrollbarGutter()),
+            ) {
+                Spacer(Modifier.height(14.dp))
+                ModeTabs(mode, DesktopEqualizerSettings::setMode)
 
-            when (mode) {
-                DesktopEqualizerMode.DYNAMIC -> DynamicTab()
-                DesktopEqualizerMode.MANUAL -> ManualTab()
+                when (mode) {
+                    DesktopEqualizerMode.DYNAMIC -> DynamicTab()
+                    DesktopEqualizerMode.MANUAL -> ManualTab()
+                }
+
+                SectionLabel(DesktopStrings["equalizer_balance", "Balance"])
+                BalanceControl(balance, DesktopEqualizerSettings::setBalance)
+                Text(
+                    DesktopStrings["equalizer_balance_footer", "Shifts the sound towards one ear by quietening the other."],
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DesktopSecondary,
+                    modifier = Modifier.padding(horizontal = panelInset(22.dp), vertical = 6.dp),
+                )
+                Spacer(Modifier.height(8.dp))
             }
-
-            SectionLabel(DesktopStrings["equalizer_balance", "Balance"])
-            BalanceControl(balance, DesktopEqualizerSettings::setBalance)
-            Text(
-                DesktopStrings["equalizer_balance_footer", "Shifts the sound towards one ear by quietening the other."],
-                style = MaterialTheme.typography.bodySmall,
-                color = DesktopSecondary,
-                modifier = Modifier.padding(horizontal = panelInset(22.dp), vertical = 6.dp),
-            )
-            Spacer(Modifier.height(8.dp))
+            Box(Modifier.matchParentSize()) {
+                DesktopVerticalScrollbar(
+                    scroll,
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+                )
+            }
         }
 
         Row(Modifier.fillMaxWidth().padding(horizontal = panelInset(20.dp), vertical = 14.dp)) {
@@ -536,35 +551,44 @@ private fun PresetList(selected: EqualizerPreset, modifier: Modifier = Modifier)
     val bands by DesktopEqualizerSettings.bands.collectAsState()
     // A curve saved under a name shows as that name, not as Custom too.
     val namedCustom = saved.any { it.bands == bands }
-    Column(modifier.heightIn(max = 186.dp).verticalScroll(rememberScrollState())) {
-        EqualizerPreset.entries.forEach { preset ->
-            // Custom is a state the bands can be in, not a curve anyone can choose.
-            if (preset == EqualizerPreset.CUSTOM && (selected != EqualizerPreset.CUSTOM || namedCustom)) return@forEach
-            val chosen = preset == selected
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (chosen) Color.White.copy(alpha = 0.09f) else Color.Transparent)
-                    .clickable(enabled = preset != EqualizerPreset.CUSTOM) {
-                        DesktopEqualizerSettings.setPreset(preset)
+    val scroll = rememberScrollState()
+    Box(modifier.heightIn(max = 186.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(end = DesktopScrollbarGutter)) {
+            EqualizerPreset.entries.forEach { preset ->
+                // Custom is a state the bands can be in, not a curve anyone can choose.
+                if (preset == EqualizerPreset.CUSTOM && (selected != EqualizerPreset.CUSTOM || namedCustom)) return@forEach
+                val chosen = preset == selected
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(if (chosen) Color.White.copy(alpha = 0.09f) else Color.Transparent)
+                        .clickable(enabled = preset != EqualizerPreset.CUSTOM) {
+                            DesktopEqualizerSettings.setPreset(preset)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        presetLabel(preset),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (chosen) {
+                        Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(14.dp))
                     }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    presetLabel(preset),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f),
-                )
-                if (chosen) {
-                    Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(14.dp))
                 }
             }
+            SavedPresetRows(selected)
         }
-        SavedPresetRows(selected)
+        Box(Modifier.matchParentSize()) {
+            DesktopVerticalScrollbar(
+                scroll,
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp),
+            )
+        }
     }
 }
 

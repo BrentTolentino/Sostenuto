@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -223,8 +222,9 @@ private fun PartyLanding(
     onCreate: () -> Unit,
     onPreview: () -> Unit,
 ) {
-    LazyColumn(
+    DesktopLazyColumn(
         modifier = Modifier.fillMaxSize(),
+        contentModifier = Modifier.desktopPanelScrollFade(),
         contentPadding = PaddingValues(28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -384,12 +384,20 @@ private fun JoinConfirmation(
 @Composable
 private fun PartyRoom(state: DesktopListenTogether.State, activity: List<PartyActivity>, busy: Boolean, onLeave: () -> Unit) {
     Row(Modifier.fillMaxSize().padding(horizontal = panelInset(24.dp), vertical = 24.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        LazyColumn(Modifier.weight(1.15f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        DesktopLazyColumn(
+            Modifier.weight(1.15f).fillMaxHeight(),
+            contentModifier = Modifier.desktopPanelScrollFade(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             item { RoomHero(state) }
             item { NowPlayingCard(state) }
             item { QueueCard(state) }
         }
-        LazyColumn(Modifier.weight(.85f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        DesktopLazyColumn(
+            Modifier.weight(.85f).fillMaxHeight(),
+            contentModifier = Modifier.desktopPanelScrollFade(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             item { MembersCard(state) }
             if (state.you?.isHost == true) item { HostControls(state) }
             if (activity.isNotEmpty()) item { ActivityCard(activity) }
