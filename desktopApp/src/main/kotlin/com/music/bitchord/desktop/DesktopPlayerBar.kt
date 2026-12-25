@@ -111,7 +111,15 @@ internal fun DesktopPlayerBar(
             .height(PLAYER_BAR_HEIGHT)
             // Slides up into place when the first song starts.
             .desktopPopIn(fromScale = 1f)
-            .then(if (liquidGlass) Modifier.desktopLiquidGlass(glassShape, glassTint) else Modifier.desktopWindowGlass()),
+            .then(if (liquidGlass) Modifier.desktopLiquidGlass(glassShape, glassTint) else Modifier.desktopWindowGlass())
+            // The bar floats over the page, so it has to claim its own clicks: a click on empty
+            // space opens the player instead of reaching the page underneath. Buttons and sliders
+            // still handle their own clicks first.
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onOpenNowPlaying,
+            ),
     ) {
         if (!liquidGlass) {
             HorizontalDivider(Modifier.align(Alignment.TopCenter), thickness = 1.dp, color = desktopChromeDivider())
