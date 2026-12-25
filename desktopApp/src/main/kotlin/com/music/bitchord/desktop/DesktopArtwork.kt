@@ -4,9 +4,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -156,9 +158,11 @@ fun DesktopArtwork(
     }
     val sized = remember(url, px) { if (px != null) url.artworkAt(px) else url }
     val cacheKey = remember(sized, px) { DesktopArtworkCache.cacheKey(sized, px) }
-    val cached = remember(cacheKey) { DesktopArtworkCache.cached(cacheKey) }
-    val bitmap by produceState<ImageBitmap?>(initialValue = cached, key1 = cacheKey) {
-        if (value == null) value = DesktopArtworkCache.load(sized, px)
+    // Keyed on the cover: when the song changes, start from that cover's cached copy (or the
+    // placeholder) rather than keeping the previous song's bitmap while the new one loads.
+    var bitmap by remember(cacheKey) { mutableStateOf(DesktopArtworkCache.cached(cacheKey)) }
+    LaunchedEffect(cacheKey) {
+        if (bitmap == null) bitmap = DesktopArtworkCache.load(sized, px)
     }
     val painter = remember(bitmap) { bitmap?.let(::BitmapPainter) }
     if (painter == null) {
