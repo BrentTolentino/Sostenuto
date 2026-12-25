@@ -129,8 +129,14 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
 - AUR (CachyOS updates): the `v0.1.0` tarball SHA-256 is pinned in `packaging/aur/PKGBUILD` and
   `.SRCINFO`; `makepkg -si` validation, `namcap`, and the AUR submission are still pending the
   owner on CachyOS.
-- Local verification: full JVM suite 869/869 passing (desktop 487, shared 240, sharedUi 142);
-  `createDistributable` and `packageDeb` build locally with host tools. The Step 9 audit has no
+- Discord presence: Sostenuto's desktop presence uses its own Discord application,
+  `DISCORD_APPLICATION_ID = "1586020093748580494"` in `DesktopIdentity.kt`, registered in the
+  Discord Developer Portal as **Sostenuto** (public RPC metadata verified 2026-12-25). The
+  shared Android `DiscordApplication.ID` is unchanged; on-screen verification with the Discord
+  app running is pending the owner.
+- Local verification: full JVM suite 901/901 passing (desktop 513 fresh, shared 246 and sharedUi
+  142 up-to-date from green cached runs); `createDistributable` and `packageDeb` build locally
+  with host tools. The Step 9 audit has no
   FAIL; its checklist and owner actions are in
   [docs/testing/linux-release-0.1.0.md](testing/linux-release-0.1.0.md). Release notes are at
   [docs/releases/sostenuto-v0.1.0.md](releases/sostenuto-v0.1.0.md). Remaining `[HOST]` checks
@@ -186,6 +192,9 @@ cherry-picked yet — evaluate commits against the policy's protected-file map f
   `DesktopXdgDirs.kt`; identity constants in `DesktopIdentity.kt`.
 - MPRIS: `DesktopMpris.kt`. Update checker and dialog: `DesktopUpdateChecker.kt`,
   `DesktopUpdateDialog.kt`.
+- Discord presence: `DesktopDiscordRpc.kt` (local IPC and gateway fallback),
+  `DesktopDiscordIpc.kt`, `DesktopDiscordSettings.kt`; Sostenuto's registered Discord
+  application id is `DesktopIdentity.DISCORD_APPLICATION_ID`.
 - Settings/data home: `DesktopDataHome.kt` (prefs node `com.sostenuto.desktop`, state folder
   `sostenuto`).
 - Branding assets and generator: `tools/branding/render-icons.mjs`,

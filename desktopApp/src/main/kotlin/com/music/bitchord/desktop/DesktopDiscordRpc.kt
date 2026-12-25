@@ -1,6 +1,5 @@
 package com.music.bitchord.desktop
 
-import com.music.bitchord.data.discord.DiscordApplication
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
 import com.my.kizzy.rpc.KizzyRPC
@@ -71,7 +70,7 @@ internal object DesktopDiscordRpc {
     fun refreshLocalClient() {
         scope.launch {
             lastProbeAt = System.currentTimeMillis()
-            val found = DesktopDiscordIpc.connect(DiscordApplication.ID)
+            val found = DesktopDiscordIpc.connect(APPLICATION_ID)
             if (found != null) {
                 ipc?.close()
                 ipc = found
@@ -96,7 +95,7 @@ internal object DesktopDiscordRpc {
         val now = System.currentTimeMillis()
         if (!force && now - lastProbeAt < PROBE_BACKOFF_MS) return null
         lastProbeAt = now
-        val found = DesktopDiscordIpc.connect(DiscordApplication.ID) ?: return null
+        val found = DesktopDiscordIpc.connect(APPLICATION_ID) ?: return null
         ipc = found
         _localClient.value = true
         DesktopTrackLog.log("discord: reconnect ($reason) on ${found.label}")
@@ -227,7 +226,7 @@ internal object DesktopDiscordRpc {
                     state = song.artist,
                     detailsUrl = watchUrl(song),
                     // No usable artwork sends none, and Discord draws the
-                    // BitChord application's icon instead.
+                    // Sostenuto application's icon instead.
                     largeImage = art?.let(RpcImage::ExternalImage),
                     smallImage = null,
                     largeText = quality,
@@ -246,7 +245,7 @@ internal object DesktopDiscordRpc {
                     since = now,
                     startTime = now - elapsed,
                     endTime = now + remaining,
-                    applicationId = DiscordApplication.ID,
+                    applicationId = APPLICATION_ID,
                     status = DesktopDiscordSettings.status.value,
                 )
             }.exceptionOrNull()
@@ -364,6 +363,7 @@ internal object DesktopDiscordRpc {
     /** How long a scan that found no local Discord holds off the next one. */
     private const val PROBE_BACKOFF_MS = 10_000L
     private const val PROJECT_URL = DesktopIdentity.REPO_URL
+    private const val APPLICATION_ID = DesktopIdentity.DISCORD_APPLICATION_ID
     private const val ART_PX = 480
     private const val CLIENT_VERSION = "0.0.83"
     private const val CLIENT_BUILD = "352675"

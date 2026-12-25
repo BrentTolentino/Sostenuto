@@ -251,6 +251,37 @@ Local checks (`[LOCAL]`, headless container; no display or window manager):
   4. Try a smaller window and a maximized window at 150%, and confirm the **Ctrl+Q** / close /
      tray behaviour is unchanged.
 
+## Discord presence application name (25 Dec 2026)
+
+Owner report: Discord showed "Listening to ReChord" because the desktop presence used the shared
+ReChord Discord application id. `desktopApp/.../DesktopIdentity.kt` now defines
+`DISCORD_APPLICATION_ID = "1586020093748580494"`, and `DesktopDiscordRpc.kt` uses it for the
+local IPC handshake/activity and the account-gateway fallback. `shared/.../DiscordApplication.kt`
+is unchanged, so Android keeps its own id. The optional **Name** setting under **Rich presence →
+Customize card** still overrides the card text when set; leaving it empty uses Sostenuto.
+
+Local checks (`[LOCAL]`):
+
+- Discord public RPC metadata for application `1586020093748580494` reports `name: "Sostenuto"`
+  and an application icon hash (checked 2026-12-25).
+- Targeted Discord tests in the container: `DesktopDiscordIdentityTest` (1),
+  `DesktopDiscordIpcTest` (4), `DesktopDiscordArtworkTest` (2) and
+  `DesktopDiscordAudioQualityTest` (2): 9/9 pass.
+- Full JVM suite (`./gradlew :desktopApp:test :shared:jvmTest :sharedUi:jvmTest
+  --console=plain -q` with the container-safe JDK 21 and memory flags): `BUILD SUCCESSFUL` —
+  `:desktopApp:test` 513/513 fresh, `:shared:jvmTest` 246/246 and `:sharedUi:jvmTest` 142/142
+  up-to-date from green cached runs; 901/901 total, 0 failures, 0 errors, 0 skipped.
+
+Host verification (`[HOST]` — PENDING owner):
+
+1. Rebuild and open Sostenuto on Linux Mint or CachyOS with Discord running. Open **Settings →
+   Account & integrations**, enable Rich presence, play a song, and confirm Discord shows
+   "Listening to Sostenuto" and uses the Sostenuto app icon when album artwork is off or
+   unavailable.
+2. If **Customize card → Name** has a value, clear it so Sostenuto's name is used; toggle Rich
+   presence off and on to clear the old ReChord card, then restore any setting you changed.
+3. If using the token fallback, confirm it also shows Sostenuto.
+
 ## Status summary
 
 | Item | `[LOCAL]` | `[HOST]` |
@@ -258,8 +289,9 @@ Local checks (`[LOCAL]`, headless container; no display or window manager):
 | Close-decision and prompt unit tests (`DesktopWindowVisibilityTest`) | PASS (13/13) | PENDING owner |
 | XDG parser/resolver unit tests (`DesktopXdgDirsTest`) | PASS (13/13 POSIX; 13/13 under `C.UTF-8`) | PENDING owner |
 | Existing lifecycle/notifier/folder tests unchanged | PASS (`DesktopMacFrameTest` 6, `DesktopStatusNotifierRestartTest` 2, `DesktopLocalFoldersTest` 3) | PENDING owner |
-| Full JVM suite | PASS (867/867: desktop 485, shared 240, sharedUi 142) | PENDING owner |
+| Full JVM suite | PASS (901/901: desktop 513, shared 246, sharedUi 142) | PENDING owner |
 | Mini-player renderer and interface-size unit tests | PASS (18/18: `DesktopRenderApiTest` 8, `DesktopUiScaleTest` 10) | PENDING owner on screen |
-| Full `:desktopApp:test` module | PASS (505/505, 0 skipped) | PENDING owner on screen |
+| Full `:desktopApp:test` module | PASS (513/513, 0 skipped) | PENDING owner on screen |
+| Discord presence identity + IPC/artwork/quality tests | PASS (9/9) | PENDING owner with Discord running |
 | Window/tray/fullscreen/raise/MPRIS matrix | NOT POSSIBLE (no display/D-Bus) | PENDING owner |
 | XDG user dirs on screen/filesystem | PASS (parsers, temp dirs) | PENDING owner |
