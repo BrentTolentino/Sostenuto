@@ -62,7 +62,7 @@ internal enum class DesktopPlayerStyle(
     val visualizer: Boolean = false,
 ) {
     CLASSIC("Classic", "Cover and controls side by side", NowPlayingLayout.DEFAULT),
-    VINYL("Vinyl", "A black record on the platter", NowPlayingLayout.VINYL),
+    VINYL("Vinyl", "A black record on the platter", NowPlayingLayout.VINYL, fullDisc = true),
     POSTER("Poster", "The cover as a poster, lyrics beside it", NowPlayingLayout.POSTER),
     TURNTABLE(
         "Turntable", "The whole record turning, the cover pressed into it",
