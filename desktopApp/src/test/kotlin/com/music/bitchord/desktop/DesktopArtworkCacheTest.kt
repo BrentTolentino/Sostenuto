@@ -69,4 +69,33 @@ class DesktopArtworkCacheTest {
         cache.clear()
         assertEquals(0L, cache.heldBytes)
     }
+
+    @Test
+    fun targetSizeShrinksTheLongestSideAndKeepsTheAspectRatio() {
+        assertEquals(320 to 320, scaledArtworkSize(3000, 3000, 320))
+        assertEquals(320 to 160, scaledArtworkSize(2000, 1000, 320))
+        assertEquals(160 to 320, scaledArtworkSize(1000, 2000, 320))
+    }
+
+    @Test
+    fun targetSizeNeverUpscalesASmallerImage() {
+        assertEquals(150 to 100, scaledArtworkSize(150, 100, 320))
+    }
+
+    @Test
+    fun targetSizeKeepsExtremeAspectRatiosAtLeastOnePixel() {
+        assertEquals(320 to 1, scaledArtworkSize(4000, 1, 320))
+    }
+
+    @Test
+    fun cacheKeysSeparateTargetSizesForTheSameLocalFile() {
+        val local = "file:///music/cover.jpg"
+        val thumb = DesktopArtworkCache.cacheKey(local, 320)
+        val row = DesktopArtworkCache.cacheKey(local, 120)
+        assertEquals(thumb, DesktopArtworkCache.cacheKey(local, 320))
+        assertFalse(thumb == row, "different sizes must not share a cached bitmap")
+        assertFalse(thumb == DesktopArtworkCache.cacheKey(local, null))
+        assertEquals(null, DesktopArtworkCache.cacheKey(null, 320))
+        assertEquals(null, DesktopArtworkCache.cacheKey("  ", 320))
+    }
 }

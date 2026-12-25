@@ -6298,6 +6298,9 @@ private fun DesktopLibrarySort.menuLabel(): String = when (this) {
     DesktopLibrarySort.FOLDER_ASC -> "Folder"
 }
 
+/** Grid tiles are 150dp; 320px keeps them crisp at 2x desktop scaling without holding full covers. */
+private const val LIBRARY_GRID_ART_PX = 320
+
 @Composable
 private fun DesktopLibrarySongContent(
     songs: List<Song>,
@@ -6317,7 +6320,11 @@ private fun DesktopLibrarySongContent(
         ) {
             gridItems(songs, key = Song::videoId) { song ->
                 Column(Modifier.fillMaxWidth().clickable { onSongClick(song) }) {
-                    DesktopArtwork(song.thumbnailUrl, Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)))
+                    DesktopArtwork(
+                        song.thumbnailUrl,
+                        Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(12.dp)),
+                        px = LIBRARY_GRID_ART_PX,
+                    )
                     Spacer(Modifier.height(7.dp))
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                     Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -6364,7 +6371,11 @@ private fun DesktopLibraryGroupingContent(
         ) {
             gridItems(groups, key = { it.key }) { group ->
                 Column(Modifier.fillMaxWidth().clickable { onGroupClick(group.key to group.value) }) {
-                    DesktopArtwork(group.value.firstOrNull()?.thumbnailUrl, Modifier.fillMaxWidth().height(150.dp).clip(CircleShape))
+                    DesktopArtwork(
+                        group.value.firstOrNull()?.thumbnailUrl,
+                        Modifier.fillMaxWidth().height(150.dp).clip(CircleShape),
+                        px = LIBRARY_GRID_ART_PX,
+                    )
                     Spacer(Modifier.height(7.dp))
                     Text(group.key, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                     Text("${group.value.size} songs", color = DesktopSecondary, style = MaterialTheme.typography.bodySmall)
@@ -6382,7 +6393,11 @@ private fun DesktopLibraryGroupingContent(
                     Modifier.fillMaxWidth().clickable { onGroupClick(group.key to group.value) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    DesktopArtwork(group.value.firstOrNull()?.thumbnailUrl, Modifier.size(54.dp).clip(CircleShape))
+                    DesktopArtwork(
+                        group.value.firstOrNull()?.thumbnailUrl,
+                        Modifier.size(54.dp).clip(CircleShape),
+                        px = ROW_ART_PX,
+                    )
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(group.key, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
