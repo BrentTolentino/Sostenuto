@@ -47,6 +47,8 @@ internal enum class DesktopSidePanel { LYRICS, QUEUE }
 internal fun DesktopSidePanelColumn(
     panel: DesktopSidePanel?,
     onClose: () -> Unit,
+    /** Drawn at the head of the queue panel, beside its close button. */
+    queueHeader: (@Composable () -> Unit)? = null,
     content: @Composable (DesktopSidePanel) -> Unit,
 ) {
     // Held through the exit, so the column slides out with what it had in it rather than empty.
@@ -87,13 +89,17 @@ internal fun DesktopSidePanelColumn(
                         ) {
                             // The queue heads itself ("Queue", then its sections); only the lyrics
                             // need a name over them.
-                            Text(
-                                text = if (which == DesktopSidePanel.LYRICS) DesktopStrings["lyrics", "Lyrics"] else "",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f),
-                            )
+                            if (which == DesktopSidePanel.QUEUE && queueHeader != null) {
+                                Box(Modifier.weight(1f)) { queueHeader() }
+                            } else {
+                                Text(
+                                    text = if (which == DesktopSidePanel.LYRICS) DesktopStrings["lyrics", "Lyrics"] else "",
+                                    color = Color.White,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                             DesktopToolbarButton(onClick = onClose, size = 28.dp) {
                                 Icon(
                                     Icons.Rounded.Close,
@@ -124,7 +130,7 @@ internal fun DesktopSidePanelColumn(
 
 private val SIDE_PANEL_WIDTH = 360.dp
 private val HEADER_HEIGHT = 46.dp
-private val QUEUE_HEADER_HEIGHT = 30.dp
+private val QUEUE_HEADER_HEIGHT = 36.dp
 private const val OPEN_MS = 220
 private const val CLOSE_MS = 200
 private const val FADE_ONLY_MS = 120

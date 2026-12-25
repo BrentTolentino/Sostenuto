@@ -199,7 +199,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
@@ -288,7 +288,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import bitchord.desktopapp.generated.resources.Res
 import bitchord.desktopapp.generated.resources.logo
-import bitchord.desktopapp.generated.resources.wordmark
+import bitchord.desktopapp.generated.resources.wordmark_text
 import bitchord.desktopapp.generated.resources.inter_bold
 import bitchord.desktopapp.generated.resources.inter_extrabold
 import bitchord.desktopapp.generated.resources.inter_medium
@@ -640,6 +640,9 @@ fun BitChordDesktopApp() {
     }
     // The order the queue was in before shuffle rearranged it, so the toggle can be undone.
     var preShuffleOrder by remember { mutableStateOf<List<String>>(emptyList()) }
+    // The queue row chosen as the stopping point: playback ends when that track finishes.
+    var stopAfterKey by remember { mutableStateOf<String?>(null) }
+    var stopAfterPickerOpen by remember { mutableStateOf(false) }
     // One party AutoPlay top-up at a time; see topUpPartyAutoplay.
     val partyAutoplayLock = remember { Mutex() }
     val queue = liveQueue.songs
@@ -681,6 +684,9 @@ fun BitChordDesktopApp() {
     var replaySummary by remember { mutableStateOf(DesktopListeningStats.summary()) }
     var statsCountedSongs by remember { mutableStateOf<Set<String>>(emptySet()) }
     var playlistTarget by remember { mutableStateOf<Song?>(null) }
+    // A playlist started from Local Music stays on this computer even when signed in, so its
+    // local files can be added to it.
+    var playlistLocalOnly by remember { mutableStateOf(false) }
     // One busy flag and one message for every playlist edit: only one of them can be in flight,
     // because each is driven by a dialog that is modal.
     var playlistBusy by remember { mutableStateOf(false) }
@@ -930,6 +936,8 @@ fun BitChordDesktopApp() {
         }
         liveQueue = DesktopQueue(songs, index = 0)
         preShuffleOrder = emptyList()
+        stopAfterKey = null
+        stopAfterPickerOpen = false
         playCurrent(startPlaying)
     }
 
@@ -993,6 +1001,8 @@ fun BitChordDesktopApp() {
         if (resolved.isEmpty()) return
         if (partyTrackChangeBlocked()) return
         val playable = resolved.map { canonicalSong(it.value).withSource(source) }
+        stopAfterKey = null
+        stopAfterPickerOpen = false
         // Past the end still means the last row, as the clamp here always did.
         val at = resolved.indexOfFirst { it.index >= startIndex }.takeIf { it >= 0 } ?: resolved.lastIndex
         if (DesktopListenTogether.state.value.inParty) {
@@ -1056,6 +1066,9 @@ fun BitChordDesktopApp() {
         if (target !in liveQueue.songs.indices) return
         if (partyTrackChangeBlocked()) return
         liveQueue = liveQueue.jumpTo(target)
+        if (DesktopStopAfter.targetIndex(liveQueue.songs, liveQueue.index, stopAfterKey) == null) {
+            stopAfterKey = null
+        }
         playCurrent()
     }
 
@@ -1082,6 +1095,8 @@ fun BitChordDesktopApp() {
         }
         persistence.saveLikedIds(likedIds)
         persistence.saveDislikedIds(dislikedIds)
+        // Local files live only in this saved set; there is no account track to rate.
+        if (!DesktopSearchClient.isVideoId(song.videoId)) return
         scope.launch {
             DesktopSearchClient.rate(song.videoId, status)
                 .onFailure { DesktopTrackLog.log("youtube: rating ${song.videoId} failed: ${it.message}") }
@@ -1145,6 +1160,8 @@ fun BitChordDesktopApp() {
                 return@launch
             }
             if (partyTrackChangeBlocked()) return@launch
+            stopAfterKey = null
+            stopAfterPickerOpen = false
             if (liveQueue.current?.videoId == seed.videoId) {
                 liveQueue = DesktopQueue(listOf(liveQueue.current!!) + related, index = 0)
                 saveQueue()
@@ -1497,6 +1514,10 @@ fun BitChordDesktopApp() {
 
     fun playNext() {
         if (DesktopListenTogether.state.value.controlsLocked) return
+        // Skipping while on the chosen stopping track cancels the stop and advances as usual.
+        if (DesktopStopAfter.isStopTrack(liveQueue.songs, liveQueue.index, stopAfterKey)) {
+            stopAfterKey = null
+        }
         // Automix on skip: when enabled and the next deck is already prepared, blend into it over a
         // short crossfade instead of cutting. The blend's own hand-off advances the queue, so a
         // successful mix returns here without touching liveQueue; anything else falls through to the
@@ -1562,6 +1583,7 @@ fun BitChordDesktopApp() {
     fun closePlaylistDialogs() {
         overlays.playlistDialog = false
         playlistTarget = null
+        playlistLocalOnly = false
         overlays.rename = false
         overlays.delete = false
         overlays.reorder = false
@@ -1575,8 +1597,10 @@ fun BitChordDesktopApp() {
         if (name.isBlank()) return
         val seed = playlistTarget
         // A track from another source cannot go in an account playlist, so the playlist made to
-        // hold it is one kept here.
-        if (!DesktopYouTubeAuth.isSignedIn || (seed != null && !DesktopSearchClient.isVideoId(seed.videoId))) {
+        // hold it is one kept here. One started from Local Music is kept here too.
+        if (playlistLocalOnly || !DesktopYouTubeAuth.isSignedIn ||
+            (seed != null && !DesktopSearchClient.isVideoId(seed.videoId))
+        ) {
             playlists = playlists + DesktopPlaylist(title = name, songs = listOfNotNull(seed))
             persistence.savePlaylists(playlists)
             closePlaylistDialogs()
@@ -1694,8 +1718,12 @@ fun BitChordDesktopApp() {
         DesktopPlaybackEngine(
             onEnded = {
                 selectedSong?.let(DesktopScrobbling::onPlaybackEnded)
+                val stopAfterReached = DesktopStopAfter.isStopTrack(liveQueue.songs, liveQueue.index, stopAfterKey)
+                if (stopAfterReached) stopAfterKey = null
                 if (DesktopSleepTimer.afterTrack.value) {
                     DesktopSleepTimer.cancel()
+                } else if (stopAfterReached) {
+                    // The chosen stopping track has finished: stay stopped rather than advancing.
                 } else if (repeatMode == DesktopRepeatMode.ONE) {
                     // Replayed in place. [startSong] makes the track a queue of one, which threw
                     // the rest of the queue away the first time it repeated.
@@ -1753,6 +1781,8 @@ fun BitChordDesktopApp() {
                 autoplaySeed = null
             },
             onEnteredParty = {
+                stopAfterKey = null
+                stopAfterPickerOpen = false
                 if (personalQueueStash == null) {
                     personalQueueStash = liveQueue
                     personalPositionStash = playbackEngine.state.value.positionMs
@@ -1760,6 +1790,8 @@ fun BitChordDesktopApp() {
                 }
             },
             onLeftParty = {
+                stopAfterKey = null
+                stopAfterPickerOpen = false
                 personalQueueStash?.let { stashed ->
                     liveQueue = stashed
                     selectedSong = stashed.current
@@ -1890,7 +1922,7 @@ fun BitChordDesktopApp() {
     // the next song at a different moment and be dragged back by a correcting seek. The transition a
     // party shares is the plain one. The settings themselves are left alone and come back after.
     val inParty = partyState.inParty
-    LaunchedEffect(automix, automixOnSkip, automixPhraseBars, crossfadeSeconds, inParty, audioQuality, selectedSong?.videoId, queue, liveQueue.index, shuffle, repeatMode) {
+    LaunchedEffect(automix, automixOnSkip, automixPhraseBars, crossfadeSeconds, inParty, audioQuality, selectedSong?.videoId, queue, liveQueue.index, shuffle, repeatMode, stopAfterKey) {
         playbackEngine.setAutomixEnabled(automix && !inParty)
         playbackEngine.setAutomixPhraseBars(if (automix && !inParty) automixPhraseBars else 0)
         playbackEngine.setCrossfadeSeconds(if (inParty) 0 else crossfadeSeconds)
@@ -1899,12 +1931,26 @@ fun BitChordDesktopApp() {
         // Exactly what Next would play, so a crossfade can never blend into anything else. Shuffle
         // is already the queue's order; picking "the first track that is not this one" under it
         // blended into a song from history whenever the current one was not at the top.
-        // Repeat-one prepares nothing: the track ends and [onEnded] starts it again, rather than
-        // blending into the next one.
-        val next = selectedSong
-            ?.takeIf { repeatMode != DesktopRepeatMode.ONE }
-            ?.let { liveQueue.followingFor(it.videoId, repeatAll = repeatMode == DesktopRepeatMode.ALL) }
+        // Nothing is prepared on the chosen stopping track, so playback cannot blend or hand off
+        // past it. Repeat-one prepares nothing either: the track ends and [onEnded] starts it
+        // again, rather than blending into the next one.
+        val next = DesktopStopAfter.nextToPrepare(
+            songs = liveQueue.songs,
+            currentIndex = liveQueue.index,
+            currentVideoId = selectedSong?.videoId,
+            repeatOne = repeatMode == DesktopRepeatMode.ONE,
+            repeatAll = repeatMode == DesktopRepeatMode.ALL,
+            targetKey = stopAfterKey,
+        )
         playbackEngine.prepareNext(next)
+    }
+    // A stopping point only means anything while its row is still at or ahead of what is playing.
+    LaunchedEffect(liveQueue.songs, liveQueue.index, stopAfterKey) {
+        if (stopAfterKey != null &&
+            DesktopStopAfter.targetIndex(liveQueue.songs, liveQueue.index, stopAfterKey) == null
+        ) {
+            stopAfterKey = null
+        }
     }
     // Topped up on every track change, the way Android does it, rather than only once the queue has
     // run dry.
@@ -3629,6 +3675,16 @@ fun BitChordDesktopApp() {
                     DesktopSidePanelColumn(
                         panel = overlays.sidePanel.takeIf { current != null },
                         onClose = { overlays.sidePanel = null },
+                        queueHeader = {
+                            QueueStopAfterControl(
+                                queue = liveQueue.songs,
+                                queueIndex = liveQueue.index,
+                                stopAfterKey = stopAfterKey,
+                                onOpen = { stopAfterPickerOpen = true },
+                                onClear = { stopAfterKey = null },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        },
                     ) { which ->
                         if (current == null) return@DesktopSidePanelColumn
                         when (which) {
@@ -3990,19 +4046,32 @@ fun BitChordDesktopApp() {
                         )
                     }
                     if (overlays.playlistDialog || playlistTarget != null) {
+                        val localOnly = playlistLocalOnly && playlistTarget == null
                         DesktopPlaylistDialog(
                             song = playlistTarget,
-                            accountPlaylists = accountPlaylists,
+                            accountPlaylists = if (localOnly) emptyList() else accountPlaylists,
                             localPlaylists = playlists,
-                            signedIn = youtubeSignedIn,
-                            canUseAccount = playlistTarget
-                                ?.let { DesktopSearchClient.isVideoId(it.videoId) } ?: true,
+                            signedIn = youtubeSignedIn && !localOnly,
+                            canUseAccount = !localOnly && (playlistTarget
+                                ?.let { DesktopSearchClient.isVideoId(it.videoId) } ?: true),
                             busy = playlistBusy,
                             error = playlistError,
                             onPickAccount = ::addToAccountPlaylist,
                             onPickLocal = ::addToPlaylist,
                             onCreate = ::createPlaylist,
                             onDismiss = ::closePlaylistDialogs,
+                        )
+                    }
+                    if (stopAfterPickerOpen) {
+                        DesktopQueueStopAfterDialog(
+                            queue = liveQueue.songs,
+                            queueIndex = liveQueue.index,
+                            selectedKey = stopAfterKey,
+                            onSelect = { key ->
+                                stopAfterKey = key
+                                stopAfterPickerOpen = false
+                            },
+                            onDismiss = { stopAfterPickerOpen = false },
                         )
                     }
                     if (overlays.rename) {
@@ -4708,8 +4777,11 @@ fun BitChordDesktopApp() {
                                     onItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
                                     contentPadding = PaddingValues(bottom = sharedPagePadding.calculateBottomPadding()),
                                     modifier = Modifier.fillMaxSize(),
-                                    onNewPlaylist = { overlays.playlistDialog = true }
-                                        .takeIf { libraryShowAll?.title == PLAYLISTS_SHELF },
+                                    onNewPlaylist = {
+                                        playlistTarget = null
+                                        playlistLocalOnly = false
+                                        overlays.playlistDialog = true
+                                    }.takeIf { libraryShowAll?.title == PLAYLISTS_SHELF },
                                 )
                                 DesktopVerticalScrollbar(
                                     libraryGridState,
@@ -4724,7 +4796,11 @@ fun BitChordDesktopApp() {
                                 listState = libraryListState,
                                 onShelfItemClick = ::openLibraryItem,
                                 onShelfItemLongPress = { item -> if (item.videoId != null) openMenu(item.toSong()) },
-                                onNewPlaylist = { overlays.playlistDialog = true },
+                                onNewPlaylist = {
+                                    playlistTarget = null
+                                    playlistLocalOnly = false
+                                    overlays.playlistDialog = true
+                                },
                                 onImportSpotifyPlaylist = { spotifyImportOpen = true },
                                 onShowAll = { shelf -> libraryShowAll = shelf },
                                 replay = {
@@ -4814,6 +4890,13 @@ fun BitChordDesktopApp() {
                             },
                             contentPadding = contentPadding,
                             menu = { song -> songMenu(song) },
+                            likedIds = likedIds,
+                            onToggleLike = { song -> toggleLike(song) },
+                            onNewPlaylist = {
+                                playlistTarget = null
+                                playlistLocalOnly = true
+                                overlays.playlistDialog = true
+                            },
                         )
                     }
                 }
@@ -5080,53 +5163,72 @@ private fun DesktopSidebar(
                 }
             }
         Column(
-            Modifier.fillMaxSize().padding(start = horizontalPadding, end = horizontalPadding, top = if (inlineCaption) 4.dp else 16.dp, bottom = 16.dp),
+            Modifier.fillMaxSize().padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = when {
+                    inlineCaption -> 4.dp
+                    minimized -> 8.dp
+                    else -> 16.dp
+                },
+                bottom = 16.dp,
+            ),
         ) {
-            // Expanded: the wordmark and the button that folds the sidebar to its rail. Minimized:
-            // the mark alone, with the button beside it to bring the sidebar back.
-            Box(Modifier.fillMaxWidth().height(SIDEBAR_HEADER_HEIGHT), contentAlignment = Alignment.CenterStart) {
-                if (minimized) {
-                    Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier
-                                .size(28.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(Res.drawable.logo),
-                                contentDescription = "Sostenuto",
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                        DesktopToolbarButton(
-                            onClick = { DesktopAppearanceSettings.setSidebarMinimized(false) },
-                            size = 28.dp,
-                        ) {
-                            Icon(
-                                BitChordIcons.ChevronRight,
-                                "Show sidebar",
-                                tint = DesktopSecondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+            // Expanded: the wordmark alone, larger now the mark is gone, with the fold button at the
+            // far end. Minimized: a larger mark with the button beneath it to bring the rail back.
+            if (minimized) {
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(SIDEBAR_COLLAPSED_HEADER_HEIGHT),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(SIDEBAR_COLLAPSED_LOGO_TILE)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(Res.drawable.logo),
+                            contentDescription = "Sostenuto",
+                            modifier = Modifier.size(SIDEBAR_COLLAPSED_LOGO),
+                        )
                     }
-                } else {
+                    Spacer(Modifier.height(2.dp))
+                    DesktopToolbarButton(
+                        onClick = { DesktopAppearanceSettings.setSidebarMinimized(false) },
+                        size = 28.dp,
+                    ) {
+                        Icon(
+                            BitChordIcons.ChevronRight,
+                            "Show sidebar",
+                            tint = DesktopSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().height(SIDEBAR_HEADER_HEIGHT),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Image(
-                        painter = painterResource(Res.drawable.wordmark),
+                        painter = painterResource(Res.drawable.wordmark_text),
                         contentDescription = "Sostenuto",
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
                         modifier = Modifier
-                            .offset(x = -SIDEBAR_WORDMARK_INK_INSET)
+                            .weight(1f)
+                            .height(32.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) }
-                            .padding(vertical = 4.dp)
-                            .height(42.dp),
+                            .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
                     )
                     DesktopToolbarButton(
                         onClick = { DesktopAppearanceSettings.setSidebarMinimized(true) },
                         size = 32.dp,
-                        modifier = Modifier.align(Alignment.CenterEnd),
                     ) {
                         Icon(
                             Icons.Rounded.ChevronLeft,
@@ -5138,7 +5240,7 @@ private fun DesktopSidebar(
                 }
             }
             if (minimized) {
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(2.dp))
             } else {
                 Spacer(Modifier.height(14.dp))
                 DesktopSearchField(
@@ -6194,10 +6296,10 @@ private val SIDEBAR_PADDING = 12.dp
 /** Room for the centered 44dp rows and the vertical scrollbar beside them. */
 private val SIDEBAR_RAIL_PADDING = 4.dp
 private val SIDEBAR_HEADER_HEIGHT = 50.dp
+private val SIDEBAR_COLLAPSED_HEADER_HEIGHT = 72.dp
+private val SIDEBAR_COLLAPSED_LOGO_TILE = 42.dp
+private val SIDEBAR_COLLAPSED_LOGO = 38.dp
 private val SIDEBAR_COLLAPSED_ITEM = 44.dp
-
-/** Transparent left margin inside wordmark.png (7 px of 144 at 42 dp high), so the tile meets the search bar. */
-private val SIDEBAR_WORDMARK_INK_INSET = 2.dp
 
 
 @Composable
@@ -6257,6 +6359,15 @@ private fun DesktopDownloadsPage(
     )
 }
 
+/** The sections of the local library; Liked only appears where the host keeps local likes. */
+private enum class DesktopLocalTab(val label: String) {
+    SONGS("Songs"),
+    LIKED("Liked"),
+    ARTISTS("Artists"),
+    ALBUMS("Albums"),
+    FOLDERS("Folders"),
+}
+
 @Composable
 private fun DesktopLocalMusicPage(
     songs: List<Song>,
@@ -6271,9 +6382,17 @@ private fun DesktopLocalMusicPage(
     menu: (@Composable (Song) -> Unit)? = null,
     /** The scan controls; only the Local Music page itself has them. */
     scan: DesktopLocalScanUi? = null,
+    /** When set, adds the Liked tab and lets rows show and change their heart. */
+    likedIds: Set<String>? = null,
+    onToggleLike: ((Song) -> Unit)? = null,
+    /** Adds a New playlist action, e.g. for the Local Music page. */
+    onNewPlaylist: (() -> Unit)? = null,
 ) {
     val persistence = remember { DesktopPersistence() }
-    var selectedTab by remember(persistenceKey) { mutableStateOf(0) }
+    val tabs = remember(likedIds != null) {
+        DesktopLocalTab.entries.filter { it != DesktopLocalTab.LIKED || likedIds != null }
+    }
+    var selectedTab by remember(persistenceKey) { mutableStateOf(DesktopLocalTab.SONGS) }
     var searchQuery by remember(persistenceKey) { mutableStateOf("") }
     var view by remember(persistenceKey) {
         mutableStateOf(
@@ -6304,6 +6423,9 @@ private fun DesktopLocalMusicPage(
             .groupBy { folderDisplayName(it.localFolder()!!) }
             .entries.sortedBy { it.key.lowercase() }
     }
+    val likedSongs = remember(filteredSongs, likedIds) {
+        if (likedIds == null) emptyList() else filteredSongs.filter { it.videoId in likedIds }
+    }
     var sortMenu by remember { mutableStateOf(false) }
     val artists = remember(filteredSongs) {
         filteredSongs.groupBy { it.artist.ifBlank { "On This Computer" } }
@@ -6317,50 +6439,76 @@ private fun DesktopLocalMusicPage(
         Column(
             Modifier.fillMaxSize().padding(horizontal = DesktopPageGutter),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                DesktopSearchField(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    onSearch = {},
-                    modifier = Modifier.weight(1f),
-                    placeholder = DesktopStrings["d_search_your_music", "Search your music"],
-                )
-                Spacer(Modifier.width(10.dp))
-                // Every order the phone offers that a file here can answer, picked from a list
-                // rather than cycled through one press at a time.
-                Box {
-                    TextButton(onClick = { sortMenu = true }) {
-                        Text(sort.label())
-                        Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp))
-                    }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        DesktopLibrarySort.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = { Text(option.menuLabel()) },
-                                trailingIcon = if (option == sort) {
-                                    { Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(18.dp)) }
-                                } else null,
-                                onClick = {
-                                    sort = option
-                                    sortMenu = false
-                                    persistence.saveString("${persistenceKey}_sort", option.name)
-                                },
-                            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // With the side panel open the page narrows; the action becomes an icon so the
+                // search field keeps its room.
+                val compactHeader = maxWidth < 520.dp
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    DesktopSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        onSearch = {},
+                        modifier = Modifier.weight(1f),
+                        placeholder = DesktopStrings["d_search_your_music", "Search your music"],
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    // Every order the phone offers that a file here can answer, picked from a list
+                    // rather than cycled through one press at a time.
+                    Box {
+                        TextButton(onClick = { sortMenu = true }) {
+                            Text(sort.label())
+                            Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.size(18.dp))
+                        }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            DesktopLibrarySort.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.menuLabel()) },
+                                    trailingIcon = if (option == sort) {
+                                        { Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(18.dp)) }
+                                    } else null,
+                                    onClick = {
+                                        sort = option
+                                        sortMenu = false
+                                        persistence.saveString("${persistenceKey}_sort", option.name)
+                                    },
+                                )
+                            }
                         }
                     }
-                }
-                IconButton(onClick = {
-                    view = if (view == DesktopLibraryView.LIST) DesktopLibraryView.GRID else DesktopLibraryView.LIST
-                    persistence.saveString("${persistenceKey}_view", view.name)
-                }) {
-                    Icon(if (view == DesktopLibraryView.LIST) BitChordIcons.GridView else BitChordIcons.ListView, "Change view")
+                    onNewPlaylist?.let { newPlaylist ->
+                        if (compactHeader) {
+                            IconButton(onClick = newPlaylist) {
+                                Icon(BitChordIcons.Plus, "New playlist", modifier = Modifier.size(20.dp))
+                            }
+                        } else {
+                            TextButton(onClick = newPlaylist) {
+                                Icon(BitChordIcons.Plus, null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("New playlist", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                    IconButton(onClick = {
+                        view = if (view == DesktopLibraryView.LIST) DesktopLibraryView.GRID else DesktopLibraryView.LIST
+                        persistence.saveString("${persistenceKey}_view", view.name)
+                    }) {
+                        Icon(if (view == DesktopLibraryView.LIST) BitChordIcons.GridView else BitChordIcons.ListView, "Change view")
+                    }
                 }
             }
             scan?.let { DesktopLocalScanBar(it) }
             Spacer(Modifier.height(10.dp))
-            TabRow(selectedTabIndex = selectedTab, containerColor = Color.Transparent) {
-                listOf("Songs", "Artists", "Albums", "Folders").forEachIndexed { index, label ->
-                    Tab(selected = selectedTab == index, onClick = { selectedTab = index; drillDown = null }, text = { Text(label) })
+            ScrollableTabRow(
+                selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
+                containerColor = Color.Transparent,
+                edgePadding = 0.dp,
+            ) {
+                tabs.forEach { tab ->
+                    Tab(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab; drillDown = null },
+                        text = { Text(tab.label, maxLines = 1, softWrap = false) },
+                    )
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -6372,13 +6520,38 @@ private fun DesktopLocalMusicPage(
                     Text(drillDown!!.first, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(6.dp))
-                DesktopLibrarySongContent(drillDown!!.second, view, { onSongClick(drillDown!!.second, it) }, menu)
+                DesktopLibrarySongContent(
+                    drillDown!!.second, view, { onSongClick(drillDown!!.second, it) }, menu,
+                    likedIds = likedIds.orEmpty(),
+                    onToggleLike = onToggleLike,
+                )
             } else when (selectedTab) {
-                0 -> DesktopLibrarySongContent(filteredSongs, view, { onSongClick(filteredSongs, it) }, menu)
-                1 -> DesktopLibraryGroupingContent(artists, view, onGroupClick = { drillDown = it })
-                2 -> DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
+                DesktopLocalTab.SONGS -> DesktopLibrarySongContent(
+                    filteredSongs, view, { onSongClick(filteredSongs, it) }, menu,
+                    likedIds = likedIds.orEmpty(),
+                    onToggleLike = onToggleLike,
+                )
+                DesktopLocalTab.LIKED -> if (likedSongs.isEmpty()) {
+                    if (searchQuery.isBlank()) {
+                        DesktopEmptyPage(
+                            BitChordIcons.Heart,
+                            "No liked songs",
+                            "Tap the heart on a local song to add it here.",
+                        )
+                    } else {
+                        DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
+                    }
+                } else {
+                    DesktopLibrarySongContent(
+                        likedSongs, view, { onSongClick(likedSongs, it) }, menu,
+                        likedIds = likedIds.orEmpty(),
+                        onToggleLike = onToggleLike,
+                    )
+                }
+                DesktopLocalTab.ARTISTS -> DesktopLibraryGroupingContent(artists, view, onGroupClick = { drillDown = it })
+                DesktopLocalTab.ALBUMS -> DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
                 // Each folder that holds music, opened to just its songs: the one place to pick a folder.
-                else -> DesktopLibraryGroupingContent(folders, view, onGroupClick = { drillDown = it })
+                DesktopLocalTab.FOLDERS -> DesktopLibraryGroupingContent(folders, view, onGroupClick = { drillDown = it })
             }
         }
     }
@@ -6499,6 +6672,8 @@ private fun DesktopLibrarySongContent(
     view: DesktopLibraryView,
     onSongClick: (Song) -> Unit,
     menu: (@Composable (Song) -> Unit)? = null,
+    likedIds: Set<String> = emptySet(),
+    onToggleLike: ((Song) -> Unit)? = null,
 ) {
     if (songs.isEmpty()) {
         DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
@@ -6534,9 +6709,9 @@ private fun DesktopLibrarySongContent(
                 DesktopSongRow(
                     song,
                     isCurrent = isCurrentRow(song),
-                    liked = false,
+                    liked = song.videoId in likedIds,
                     onClick = onSongClick,
-                    onToggleLike = null,
+                    onToggleLike = onToggleLike?.let { toggle -> { toggle(song) } },
                     downloaded = song.localPath != null,
                     menu = menu,
                 )
