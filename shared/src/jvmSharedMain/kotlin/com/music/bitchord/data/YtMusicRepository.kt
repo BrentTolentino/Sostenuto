@@ -3,6 +3,7 @@ package com.music.bitchord.data
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.InnertubeParser
+import com.music.bitchord.data.innertube.canonicalArtistBrowseId
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.AccountChannel
 import com.music.bitchord.data.model.isExactArtistMatch
@@ -707,6 +708,7 @@ object YtMusicRepository {
             .map { it.item }
             .firstOrNull { it.type == BrowseType.ARTIST && isExactArtistMatch(it.title, name) }
             ?.browseId
+            ?.let(::canonicalArtistBrowseId)
     }
 
     /**
@@ -1174,35 +1176,38 @@ object YtMusicRepository {
      * full release shelves (Albums, Singles & EPs) are fetched to populate
      * their complete discography.
      */
-    suspend fun artistPage(browseId: String): Result<ArtistPage> = call("artist:$browseId") {
-        val page = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
-        coroutineScope {
-            val fullSongsDeferred = async {
-                page.moreSongsBrowseId?.let { playlistId ->
-                    runCatching { songsPaged(playlistId) }.getOrNull()
+    suspend fun artistPage(browseId: String): Result<ArtistPage> {
+        val id = canonicalArtistBrowseId(browseId)
+        return call("artist:$id") {
+            val page = InnertubeParser.parseArtistPage(Innertube.browse(id))
+            coroutineScope {
+                val fullSongsDeferred = async {
+                    page.moreSongsBrowseId?.let { playlistId ->
+                        runCatching { songsPaged(playlistId) }.getOrNull()
+                    }
                 }
-            }
-            val shelvesDeferred = page.sections.map { shelf ->
-                async {
-                    val moreBrowseId = shelf.moreBrowseId
-                    if (moreBrowseId != null) {
-                        val fullItems = runCatching {
-                            itemsPaged(moreBrowseId, shelf.moreParams)
-                        }.getOrNull()
-                        if (!fullItems.isNullOrEmpty()) {
-                            shelf.copy(items = fullItems)
+                val shelvesDeferred = page.sections.map { shelf ->
+                    async {
+                        val moreBrowseId = shelf.moreBrowseId
+                        if (moreBrowseId != null) {
+                            val fullItems = runCatching {
+                                itemsPaged(moreBrowseId, shelf.moreParams)
+                            }.getOrNull()
+                            if (!fullItems.isNullOrEmpty()) {
+                                shelf.copy(items = fullItems)
+                            } else {
+                                shelf
+                            }
                         } else {
                             shelf
                         }
-                    } else {
-                        shelf
                     }
                 }
+                val fullSongs = fullSongsDeferred.await()
+                val fullShelves = shelvesDeferred.awaitAll()
+                val resolvedSongs = if (!fullSongs.isNullOrEmpty()) fullSongs else page.songs
+                page.copy(songs = resolvedSongs, sections = fullShelves)
             }
-            val fullSongs = fullSongsDeferred.await()
-            val fullShelves = shelvesDeferred.awaitAll()
-            val resolvedSongs = if (!fullSongs.isNullOrEmpty()) fullSongs else page.songs
-            page.copy(songs = resolvedSongs, sections = fullShelves)
         }
     }
 
@@ -1212,8 +1217,11 @@ object YtMusicRepository {
      * it needs the header (photo, Mix and Shuffle) and the first card of each
      * shelf.
      */
-    suspend fun artistLanding(browseId: String): Result<ArtistPage> = call("artistLanding:$browseId") {
-        InnertubeParser.parseArtistPage(Innertube.browse(browseId))
+    suspend fun artistLanding(browseId: String): Result<ArtistPage> {
+        val id = canonicalArtistBrowseId(browseId)
+        return call("artistLanding:$id") {
+            InnertubeParser.parseArtistPage(Innertube.browse(id))
+        }
     }
 
     /**

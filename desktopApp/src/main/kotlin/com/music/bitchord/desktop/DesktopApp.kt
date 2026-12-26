@@ -32,6 +32,7 @@ import com.music.bitchord.ui.replay.ReplayCreditCard
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.innertube.canonicalArtistBrowseId
 import com.music.bitchord.data.model.EntityType
 import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.ui.LocalPullToRefreshEnabled
@@ -2240,7 +2241,7 @@ fun BitChordDesktopApp() {
 
     /** Opens an artist's page, from a card, a search row or the player's credit. */
     fun openArtist(browseId: String, name: String) {
-        val target = DesktopArtistTarget(browseId, name)
+        val target = DesktopArtistTarget(canonicalArtistBrowseId(browseId), name)
         if (openedArtist == target && artistState is UiState.Success) return
         openedCollection = null
         overlays.replay = false

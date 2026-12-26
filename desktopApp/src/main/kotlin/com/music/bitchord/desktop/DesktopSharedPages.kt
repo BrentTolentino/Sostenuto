@@ -41,6 +41,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.music.bitchord.data.innertube.canonicalArtistBrowseId
+import com.music.bitchord.data.model.EntityType
 import com.music.bitchord.data.model.SearchHistoryEntity
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.data.settings.LibraryViewType
@@ -118,8 +120,9 @@ internal object DesktopSearchHistory {
 
     /** Puts [entity] at the top, dropping any earlier record of the same thing. */
     fun record(entity: SearchHistoryEntity) {
-        if (entity.id.isBlank()) return
-        save((listOf(entity) + _recent.value.filterNot { it.id == entity.id }).take(MAX_ENTRIES))
+        val canonical = canonicalSearchHistoryEntity(entity)
+        if (canonical.id.isBlank()) return
+        save((listOf(canonical) + _recent.value.filterNot { it.id == canonical.id }).take(MAX_ENTRIES))
     }
 
     fun remove(id: String) = save(_recent.value.filterNot { it.id == id })
@@ -132,11 +135,21 @@ internal object DesktopSearchHistory {
     }
 
     private fun load(): List<SearchHistoryEntity> =
-        runCatching { json.decodeFromString(serializer, persistence.string(KEY, "[]")) }.getOrDefault(emptyList())
+        runCatching { json.decodeFromString(serializer, persistence.string(KEY, "[]")) }
+            .getOrDefault(emptyList())
+            .map(::canonicalSearchHistoryEntity)
 
     private const val KEY = "search_entities"
     private const val MAX_ENTRIES = 20
 }
+
+/** Old search history can still hold a library-view `MPLAUC…` id; open it as the channel. */
+internal fun canonicalSearchHistoryEntity(entity: SearchHistoryEntity): SearchHistoryEntity =
+    if (entity.entityType == EntityType.ARTIST) {
+        entity.copy(id = canonicalArtistBrowseId(entity.id))
+    } else {
+        entity
+    }
 
 /**
  * Which sidebar rows the listener has tucked away, and what each was called.

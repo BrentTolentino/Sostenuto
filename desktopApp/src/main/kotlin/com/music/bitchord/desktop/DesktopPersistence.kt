@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import com.music.bitchord.data.innertube.canonicalArtistBrowseId
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.model.Song
 import kotlinx.serialization.decodeFromString
@@ -244,7 +245,7 @@ class DesktopPersistence {
         song.artist,
         song.thumbnailUrl.orEmpty(),
         song.durationText.orEmpty(),
-        song.artistId.orEmpty(),
+        song.artistId?.let(::canonicalArtistBrowseId).orEmpty(),
         song.albumId.orEmpty(),
         song.albumName.orEmpty(),
         song.localUri.orEmpty(),
@@ -259,7 +260,7 @@ class DesktopPersistence {
         song.isExplicit?.toString().orEmpty(),
     ).joinToString(DELIMITER, transform = ::encode)
 
-    private fun decodeSong(value: String): Song? {
+    internal fun decodeSong(value: String): Song? {
         val fields = value.split(DELIMITER).map(::decode)
         if (fields.size < 10 || fields[0].isBlank()) return null
         val isVideo = fields.getOrNull(10)?.toBooleanStrictOrNull() ?: false
@@ -269,7 +270,7 @@ class DesktopPersistence {
             artist = fields[2],
             thumbnailUrl = fields[3].ifBlank { null },
             durationText = fields[4].ifBlank { null },
-            artistId = fields[5].ifBlank { null },
+            artistId = fields[5].ifBlank { null }?.let(::canonicalArtistBrowseId),
             albumId = fields[6].ifBlank { null },
             albumName = fields[7].ifBlank { null },
             localUri = fields[8].ifBlank { null },
@@ -337,7 +338,7 @@ private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
             song.artist,
             song.thumbnailUrl.orEmpty(),
             song.durationText.orEmpty(),
-            song.artistId.orEmpty(),
+            song.artistId?.let(::canonicalArtistBrowseId).orEmpty(),
             song.albumId.orEmpty(),
             song.albumName.orEmpty(),
             song.localUri.orEmpty(),

@@ -173,7 +173,7 @@ object InnertubeParser {
 
     private fun parseBrowseItem(renderer: JsonObject): BrowseItem? {
         val endpoint = renderer.o("navigationEndpoint").o("browseEndpoint") ?: return null
-        val browseId = endpoint.s("browseId") ?: return null
+        val rawBrowseId = endpoint.s("browseId") ?: return null
         val pageType = endpoint.o("browseEndpointContextSupportedConfigs")
             .o("browseEndpointContextMusicConfig").s("pageType").orEmpty()
 
@@ -191,18 +191,19 @@ object InnertubeParser {
         // than link to an empty page.
         if (VIDEO_WORD.containsMatchIn(title) || VIDEO_WORD.containsMatchIn(subtitle)) return null
 
+        val type = when {
+            "ALBUM" in pageType -> BrowseType.ALBUM
+            "ARTIST" in pageType -> BrowseType.ARTIST
+            "PLAYLIST" in pageType -> BrowseType.PLAYLIST
+            else -> BrowseType.OTHER
+        }
         return BrowseItem(
-            browseId = browseId,
+            browseId = if (type == BrowseType.ARTIST) canonicalArtistBrowseId(rawBrowseId) else rawBrowseId,
             title = title,
             subtitle = subtitle,
             thumbnailUrl = renderer.o("thumbnail").o("musicThumbnailRenderer")
                 .o("thumbnail").a("thumbnails").best(),
-            type = when {
-                "ALBUM" in pageType -> BrowseType.ALBUM
-                "ARTIST" in pageType -> BrowseType.ARTIST
-                "PLAYLIST" in pageType -> BrowseType.PLAYLIST
-                else -> BrowseType.OTHER
-            },
+            type = type,
         )
     }
 
@@ -966,13 +967,16 @@ object InnertubeParser {
         // Deliberately no album: the card says who the song is by and nothing
         // about which release it came off, and a guess there would show up as a
         // wrong "go to album" in the row's own long-press menu.
-        return Credits(artistId = endpoint.s("browseId"), artistName = name)
+        return Credits(
+            artistId = endpoint.s("browseId")?.let(::canonicalArtistBrowseId),
+            artistName = name,
+        )
     }
 
     /** Artist, album and playlist cards use the same promoted-search container as a song. */
     private fun parseCardShelfBrowse(renderer: JsonObject): BrowseItem? {
         val endpoint = renderer.o("onTap").o("browseEndpoint") ?: return null
-        val browseId = endpoint.s("browseId") ?: return null
+        val rawBrowseId = endpoint.s("browseId") ?: return null
         val pageType = endpoint.o("browseEndpointContextSupportedConfigs")
             .o("browseEndpointContextMusicConfig").s("pageType").orEmpty()
         // An upload YouTube never matched to the catalogue, billed as an
@@ -986,18 +990,19 @@ object InnertubeParser {
         val subtitle = renderer.o("subtitle").runs()
         if (VIDEO_WORD.containsMatchIn(title) || VIDEO_WORD.containsMatchIn(subtitle)) return null
 
+        val type = when {
+            "ALBUM" in pageType -> BrowseType.ALBUM
+            "ARTIST" in pageType -> BrowseType.ARTIST
+            "PLAYLIST" in pageType -> BrowseType.PLAYLIST
+            else -> BrowseType.OTHER
+        }
         return BrowseItem(
-            browseId = browseId,
+            browseId = if (type == BrowseType.ARTIST) canonicalArtistBrowseId(rawBrowseId) else rawBrowseId,
             title = title,
             subtitle = subtitle,
             thumbnailUrl = renderer.o("thumbnail").o("musicThumbnailRenderer")
                 .o("thumbnail").a("thumbnails").best(),
-            type = when {
-                "ALBUM" in pageType -> BrowseType.ALBUM
-                "ARTIST" in pageType -> BrowseType.ARTIST
-                "PLAYLIST" in pageType -> BrowseType.PLAYLIST
-                else -> BrowseType.OTHER
-            },
+            type = type,
         )
     }
 
@@ -1015,7 +1020,7 @@ object InnertubeParser {
         val pageType = endpoint.o("browseEndpointContextSupportedConfigs")
             .o("browseEndpointContextMusicConfig").s("pageType").orEmpty()
         if ("ARTIST" !in pageType) return null
-        val browseId = endpoint.s("browseId") ?: return null
+        val browseId = endpoint.s("browseId")?.let(::canonicalArtistBrowseId) ?: return null
 
         val columns = renderer.a("flexColumns").orEmpty()
         val title = columns.getOrNull(0)
@@ -1067,10 +1072,11 @@ object InnertubeParser {
         val artists = mutableListOf<ArtistRef>()
         runs.forEach { run ->
             val browse = run.o("navigationEndpoint").o("browseEndpoint")
-            val id = browse.s("browseId") ?: return@forEach
+            val rawId = browse.s("browseId") ?: return@forEach
             val pageType = browse.o("browseEndpointContextSupportedConfigs")
                 .o("browseEndpointContextMusicConfig").s("pageType").orEmpty()
             if ("ARTIST" !in pageType && "ALBUM" !in pageType) return@forEach
+            val id = if ("ARTIST" in pageType) canonicalArtistBrowseId(rawId) else rawId
             val name = run.s("text").orEmpty()
             if ("ARTIST" in pageType) {
                 if (name.isNotBlank()) {
@@ -1709,7 +1715,9 @@ object InnertubeParser {
         // the actual video id, not a real browsable page.
         val videoId = endpoint.o("watchEndpoint").s("videoId")
             ?: browseId?.takeIf { it.startsWith("MPED") }?.removePrefix("MPED")
-        val resolvedBrowseId = browseId?.takeUnless { it.startsWith("MPED") }
+        val resolvedBrowseId = browseId
+            ?.takeUnless { it.startsWith("MPED") }
+            ?.let(::canonicalArtistBrowseId)
         val thumbnails = renderer.o("thumbnailRenderer").o("musicThumbnailRenderer")
             .o("thumbnail").a("thumbnails")
         val subtitle = renderer.o("subtitle").runs()

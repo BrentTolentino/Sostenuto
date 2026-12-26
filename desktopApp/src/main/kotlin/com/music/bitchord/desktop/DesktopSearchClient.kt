@@ -2,6 +2,7 @@ package com.music.bitchord.desktop
 
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.innertube.Innertube
+import com.music.bitchord.data.innertube.canonicalArtistBrowseId
 import com.music.bitchord.data.model.ArtistPage
 import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.model.BrowseType
@@ -190,9 +191,12 @@ data class DesktopCollection(
     val playlistId: String get() = browseId.removePrefix("VL")
 }
 
-internal fun browseTypeOf(browseId: String): BrowseType = when {
-    browseId.startsWith("MPREb_") || browseId.startsWith("OLAK5uy_") -> BrowseType.ALBUM
-    browseId.startsWith("VL") -> BrowseType.PLAYLIST
-    browseId.startsWith("UC") -> BrowseType.ARTIST
-    else -> BrowseType.OTHER
+internal fun browseTypeOf(browseId: String): BrowseType {
+    val id = canonicalArtistBrowseId(browseId)
+    return when {
+        id.startsWith("MPREb_") || id.startsWith("OLAK5uy_") -> BrowseType.ALBUM
+        id.startsWith("VL") -> BrowseType.PLAYLIST
+        id.startsWith("UC") -> BrowseType.ARTIST
+        else -> BrowseType.OTHER
+    }
 }

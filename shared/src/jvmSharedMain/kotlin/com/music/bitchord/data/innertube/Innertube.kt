@@ -398,8 +398,27 @@ object Innertube {
                     }
                     scope = fresh
                     channelOverride?.let { selected ->
-                        if (selected.pageId != fresh.pageId || selected.dataSyncId != fresh.dataSyncId) {
-                            Log.w(TAG, "server shell identity differs from selected profile; retaining override")
+                        val reconciled = reconcileChannelSelection(
+                            selected = selected,
+                            freshPageId = fresh.pageId,
+                            freshDataSyncId = fresh.dataSyncId,
+                            freshAuthUser = fresh.authUser,
+                        )
+                        channelOverride = reconciled
+                        when {
+                            reconciled == null -> Log.w(
+                                TAG,
+                                "refreshed shell is signed out; dropped stale selected channel identity",
+                            )
+                            reconciled !== selected -> Log.d(
+                                TAG,
+                                "updated selected channel identity from refreshed shell",
+                            )
+                            reconciled.pageId != fresh.pageId ||
+                                reconciled.dataSyncId != fresh.dataSyncId -> Log.w(
+                                TAG,
+                                "server shell identity differs from selected profile; retaining override",
+                            )
                         }
                     }
                     Log.d(
@@ -550,7 +569,7 @@ object Innertube {
      */
     suspend fun browse(browseId: String, params: String? = null, language: String? = null): JsonObject =
         postMusic("browse", language = language) {
-            put("browseId", browseId)
+            put("browseId", canonicalArtistBrowseId(browseId))
             params?.let { put("params", it) }
         }
 
