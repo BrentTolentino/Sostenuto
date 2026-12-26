@@ -7869,7 +7869,7 @@ private fun DesktopSettingsScreen(
  */
 @Composable
 private fun DesktopSettingsFooter(onLicenses: () -> Unit) {
-    val version = remember { System.getProperty("bitchord.version") ?: "0.1.0" }
+    val version = remember { System.getProperty("bitchord.version") ?: "0.2.0" }
     val linkStyles = TextLinkStyles(
         style = SpanStyle(color = DesktopAccent, textDecoration = TextDecoration.Underline),
     )

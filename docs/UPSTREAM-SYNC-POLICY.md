@@ -178,5 +178,6 @@ MPRIS (`playerctl`), menu entry/icon, and XDG folders. Record results in the rel
 | Date checked | Last synced base | Upstream head checked | Items taken | Owner informed / notes |
 | --- | --- | --- | --- | --- |
 | 2026-12-16 | `4565d173` (Brio v1.22.3 + upstream handoff commits) | `a772c76d` (`Brio 1.22.10`; tags through `v1.22.10`; 28 commits ahead; 181 files changed, +14,259/−799; inspected read-only 2026-12-23) | None | Pending report — initial policy; no merge or cherry-pick performed. Upstream commits touch many Sostenuto-modified files (desktop audio/window/update/packaging/docs and sharedUi strings); each must be evaluated against the protected-file map before any future sync. |
+| 2026-12-26 | `4565d173` (Brio v1.22.3 + upstream handoff commits) | `a5efe7c5` (`Brio 1.22.24`; tags through `v1.22.24`; 106 commits ahead; 1,108 files changed, +69,916/−3,738; inspected read-only) | None | Pre-0.2.0 release check; no merge or cherry-pick performed. Upstream adds large areas (Brio Connect, equalizer faces, Signature styles, metadata/resolve, smart downloads) that touch Sostenuto-modified files; evaluate each against the protected-file map before any future sync. |
 
 > Part of the Sostenuto docs: see the [Documentation Map](../AGENTS.md#documentation-map).

@@ -186,9 +186,9 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
 ## Upstream sync
 
 See [docs/UPSTREAM-SYNC-POLICY.md](UPSTREAM-SYNC-POLICY.md). Check upstream Brio before each
-Sostenuto release and monthly; `upstream` is read-only; never push there. The 2026-12-23 check
-found Brio `1.22.10` (`a772c76d`, 28 commits ahead of base `4565d173`); nothing was merged or
-cherry-picked yet — evaluate commits against the policy's protected-file map first.
+Sostenuto release and monthly; `upstream` is read-only; never push there. The 2026-12-26 pre-0.2.0
+check found Brio `1.22.24` (`a5efe7c5`, 106 commits ahead of base `4565d173`); nothing was merged
+or cherry-picked yet — evaluate commits against the policy's protected-file map first.
 
 ## Useful places in the code
 

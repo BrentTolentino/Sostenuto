@@ -6,7 +6,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // Desktop installer metadata requires MAJOR.MINOR.BUILD. The build number is the desktop version
 // code and keeps a "-beta1" suffix out of the numeric installer version.
 // Sostenuto numbers its own releases from 0.1 on, apart from the upstream apps.
-val sostenutoMajorMinor = "0.1"
+val sostenutoMajorMinor = "0.2"
 val desktopVersionCode = 0
 val nativePackageVersion = "$sostenutoMajorMinor.$desktopVersionCode"
 

@@ -36,7 +36,7 @@ internal object DesktopUpdateChecker {
 
     private const val RELEASES_URL = DesktopIdentity.RELEASES_URL
 
-    val currentVersion: String = System.getProperty("bitchord.version") ?: "0.1.0"
+    val currentVersion: String = System.getProperty("bitchord.version") ?: "0.2.0"
 
     private val json = Json { ignoreUnknownKeys = true }
 
