@@ -149,6 +149,8 @@ fun QueueSidePanel(
     modifier: Modifier = Modifier,
     autoplayMode: com.music.bitchord.data.model.AutoplayMode = com.music.bitchord.data.model.AutoplayMode.FAMILIAR,
     onAutoplayModeChange: ((com.music.bitchord.data.model.AutoplayMode) -> Unit)? = null,
+    /** A row's context menu (right-click on desktop, long press on touch). */
+    onSongMenu: (Int, Song) -> Unit = { _, _ -> },
 ) {
     InlineQueue(
         queue = queue,
@@ -162,6 +164,7 @@ fun QueueSidePanel(
         onRemove = onRemove,
         onMove = onMove,
         onClear = onClear,
+        onSongMenu = onSongMenu,
         modifier = modifier,
     )
 }

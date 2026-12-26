@@ -457,6 +457,55 @@ object BitChordIcons {
     }
 
     /**
+     * The sidebar fold switch, Spotify's panel-and-arrow shape: a window outline
+     * with its rail divided off on the left, and a chevron in the page beside it
+     * pointing the way the rail will move — left to fold it in, right to bring
+     * it back.
+     */
+    val SidebarCollapse: ImageVector by lazy { sidebarToggle("bc_sidebar_collapse", expand = false) }
+
+    val SidebarExpand: ImageVector by lazy { sidebarToggle("bc_sidebar_expand", expand = true) }
+
+    private fun sidebarToggle(name: String, expand: Boolean): ImageVector =
+        ImageVector.Builder(
+            name = name,
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Window outline, rounded at the corners.
+                moveTo(6.2f, 4.4f)
+                lineTo(17.8f, 4.4f)
+                arcToRelative(2.8f, 2.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, 2.8f)
+                lineTo(20.6f, 16.8f)
+                arcToRelative(2.8f, 2.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, 2.8f)
+                lineTo(6.2f, 19.6f)
+                arcToRelative(2.8f, 2.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, -2.8f, -2.8f)
+                lineTo(3.4f, 7.2f)
+                arcToRelative(2.8f, 2.8f, 0f, isMoreThanHalf = false, isPositiveArc = true, 2.8f, -2.8f)
+                close()
+                // The rail's divider, top edge to bottom edge.
+                moveTo(9.4f, 4.4f)
+                lineTo(9.4f, 19.6f)
+                // Chevron in the page beside the rail.
+                if (expand) {
+                    moveTo(14.1f, 9.2f)
+                    lineTo(16.8f, 12f)
+                    lineTo(14.1f, 14.8f)
+                } else {
+                    moveTo(16.8f, 9.2f)
+                    lineTo(14.1f, 12f)
+                    lineTo(16.8f, 14.8f)
+                }
+            }
+        }.build()
+
+    /**
      * The player's like control, in two weights.
      *
      * Filled rather than merely tinted when set: the player draws every glyph

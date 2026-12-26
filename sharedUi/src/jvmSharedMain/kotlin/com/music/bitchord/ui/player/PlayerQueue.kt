@@ -95,6 +95,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.components.longPressMenuClickable
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
@@ -1318,7 +1319,10 @@ private fun InlineQueueRow(
             // nothing reads as the app having missed it.
             .then(
                 if (selectionChecked != null) Modifier.clickable(enabled = !locked, onClick = onClick)
-                else Modifier.longPressMenuClickable(enabled = !locked, onClick = onClick, onLongClick = onLongPress),
+                else Modifier
+                    .longPressMenuClickable(enabled = !locked, onClick = onClick, onLongClick = onLongPress)
+                    // A window right-clicks for the row menu where a phone holds it.
+                    .contextClick(if (locked) null else onLongPress),
             )
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

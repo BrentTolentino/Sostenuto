@@ -61,6 +61,7 @@ import com.music.bitchord.ui.player.rememberMixPulse
 import androidx.compose.runtime.SideEffect
 import com.music.bitchord.data.model.QueueTier
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -111,6 +112,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -257,6 +259,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
@@ -3700,16 +3703,31 @@ fun BitChordDesktopApp() {
                                 onSeek = ::seekPlayer,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            DesktopSidePanel.QUEUE -> QueueSidePanel(
-                                queue = liveQueue.songs,
-                                queueIndex = liveQueue.index,
-                                autoplayEnabled = DesktopAutoplay.enabled(partyState, autoplay),
-                                onJumpTo = ::playQueueIndex,
-                                onRemove = ::removeFromQueue,
-                                onMove = ::moveInQueue,
-                                onClear = ::clearQueue,
+                            DesktopSidePanel.QUEUE -> DesktopPointerMenuHost<Song>(
                                 modifier = Modifier.fillMaxSize(),
-                            )
+                                menu = { song, onDismiss ->
+                                    QueueTrackContextMenu(
+                                        stopAfterSelected = stopAfterKey == DesktopStopAfter.key(song),
+                                        onStopAfter = { stopAfterKey = DesktopStopAfter.key(song) },
+                                        onCancelStopAfter = { stopAfterKey = null },
+                                        onDismiss = onDismiss,
+                                    )
+                                },
+                            ) { openQueueMenu ->
+                                QueueSidePanel(
+                                    queue = liveQueue.songs,
+                                    queueIndex = liveQueue.index,
+                                    autoplayEnabled = DesktopAutoplay.enabled(partyState, autoplay),
+                                    onJumpTo = ::playQueueIndex,
+                                    onRemove = ::removeFromQueue,
+                                    onMove = ::moveInQueue,
+                                    onClear = ::clearQueue,
+                                    onSongMenu = { index, song ->
+                                        if (index >= liveQueue.index) openQueueMenu(song)
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 },
@@ -3741,6 +3759,16 @@ fun BitChordDesktopApp() {
                             com.music.bitchord.ui.player.LocalPlayerLookOverride provides
                                 DesktopNowPlayingStyle.style.collectAsState().value.look,
                         ) {
+                        DesktopPointerMenuHost<Song>(
+                            menu = { song, onDismiss ->
+                                QueueTrackContextMenu(
+                                    stopAfterSelected = stopAfterKey == DesktopStopAfter.key(song),
+                                    onStopAfter = { stopAfterKey = DesktopStopAfter.key(song) },
+                                    onCancelStopAfter = { stopAfterKey = null },
+                                    onDismiss = onDismiss,
+                                )
+                            },
+                        ) { openQueueMenu ->
                         NowPlayingScreen(
                             song = playerSong,
                             isPlaying = playback.isPlaying,
@@ -3849,7 +3877,12 @@ fun BitChordDesktopApp() {
                             playerQueueShowing = playerQueueShowing,
                             playerTranslateToggle = playerTranslateToggle,
                             playerShowingTranslation = playerShowingTranslation,
+                            onQueueSongMenu = { index, song ->
+                                // Only tracks still ahead can be the one playback stops after.
+                                if (index >= liveQueue.index) openQueueMenu(song)
+                            },
                         )
+                        }
                         }
                         // The sheet's own origin in the window, so the menu below can be
                         // placed on the "…" button the player reports in window terms.
@@ -5134,11 +5167,43 @@ private fun DesktopSidebar(
     val hiddenSidebar by DesktopSidebarVisibility.hidden.collectAsState()
     // Mac's traffic lights keep their expanded inset in the rail, so it widens to fit them.
     val collapsedWidth = if (DesktopPlatform.isMac && inlineCaption) SIDEBAR_MAC_COLLAPSED_WIDTH else SIDEBAR_COLLAPSED_WIDTH
-    val horizontalPadding = if (minimized) SIDEBAR_RAIL_PADDING else SIDEBAR_PADDING
+    // One center line for both rail sizes: the expanded rows hang their leads on the rail's center.
+    val railCenter = collapsedWidth * 0.5f
+    val density = LocalDensity.current
+    val collapsedPx = with(density) { collapsedWidth.toPx() }
+    val expandedPx = with(density) { SIDEBAR_WIDTH.toPx() }
+    val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
+    // 0 is the icon rail, 1 the full column; the width glides on the player sheet's curve.
+    val open = remember { Animatable(if (minimized) 0f else 1f) }
+    LaunchedEffect(minimized, collapsedPx, expandedPx, reduceMotion) {
+        val target = if (minimized) 0f else 1f
+        if (reduceMotion) {
+            open.snapTo(target)
+        } else {
+            open.animateTo(
+                target,
+                tween(
+                    durationMillis = if (minimized) SIDEBAR_CLOSE_MS else SIDEBAR_OPEN_MS,
+                    easing = DesktopEaseDrawer,
+                ),
+            )
+        }
+    }
+    // Kept outside the crossfade so each list keeps its place while the column folds and unfolds.
+    val railPlaylistState = rememberLazyListState()
+    val expandedPlaylistState = rememberLazyListState()
     Box(
         Modifier
-            .width(if (minimized) collapsedWidth else SIDEBAR_WIDTH)
+            // Read in measurement only: the width moves each frame without recomposing the rows.
+            .layout { measurable, constraints ->
+                val width = (collapsedPx + (expandedPx - collapsedPx) * open.value)
+                    .roundToInt()
+                    .coerceIn(0, constraints.maxWidth)
+                val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+                layout(width, placeable.height) { placeable.place(0, 0) }
+            }
             .fillMaxHeight()
+            .clipToBounds()
             .desktopWindowGlass(DesktopChromeEdge.END, fade = 0.07f),
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -5162,202 +5227,99 @@ private fun DesktopSidebar(
                     }
                 }
             }
-        Column(
-            Modifier.fillMaxSize().padding(
-                start = horizontalPadding,
-                end = horizontalPadding,
-                top = when {
-                    inlineCaption -> 4.dp
-                    minimized -> 8.dp
-                    else -> 16.dp
-                },
-                bottom = 16.dp,
-            ),
-        ) {
-            // Expanded: the wordmark alone, larger now the mark is gone, with the fold button at the
-            // far end. Minimized: a larger mark with the button beneath it to bring the rail back.
-            if (minimized) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(SIDEBAR_COLLAPSED_HEADER_HEIGHT),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Box(
-                        Modifier
-                            .size(SIDEBAR_COLLAPSED_LOGO_TILE)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            painter = painterResource(Res.drawable.logo),
-                            contentDescription = "Sostenuto",
-                            modifier = Modifier.size(SIDEBAR_COLLAPSED_LOGO),
-                        )
-                    }
-                    Spacer(Modifier.height(2.dp))
-                    DesktopToolbarButton(
-                        onClick = { DesktopAppearanceSettings.setSidebarMinimized(false) },
-                        size = 28.dp,
-                    ) {
-                        Icon(
-                            BitChordIcons.ChevronRight,
-                            "Show sidebar",
-                            tint = DesktopSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth().height(SIDEBAR_HEADER_HEIGHT),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Image(
-                        painter = painterResource(Res.drawable.wordmark_text),
-                        contentDescription = "Sostenuto",
-                        contentScale = ContentScale.Fit,
-                        alignment = Alignment.CenterStart,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
-                    )
-                    DesktopToolbarButton(
-                        onClick = { DesktopAppearanceSettings.setSidebarMinimized(true) },
-                        size = 32.dp,
-                    ) {
-                        Icon(
-                            Icons.Rounded.ChevronLeft,
-                            "Hide sidebar",
-                            tint = DesktopSecondary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-            if (minimized) {
-                Spacer(Modifier.height(2.dp))
-            } else {
-                Spacer(Modifier.height(14.dp))
-                DesktopSearchField(
-                    query = query,
-                    onQueryChange = onQueryChange,
-                    onSearch = onSearch,
-                    focusRequester = searchFocusRequester,
-                    onFocusChanged = { searchFocused = it },
-                )
-                Spacer(Modifier.height(20.dp))
-            }
-            DesktopSidebarItem(BitChordIcons.Home, DesktopStrings["home", "Home"], destination == DesktopDestination.LISTEN_NOW, collapsed = minimized) {
-                onDestinationSelected(DesktopDestination.LISTEN_NOW)
-            }
-            DesktopSidebarItem(BitChordIcons.Explore, "Explore", destination == DesktopDestination.EXPLORE, collapsed = minimized) {
-                onDestinationSelected(DesktopDestination.EXPLORE)
-            }
-            DesktopSidebarItem(Icons.Rounded.Radio, "Radio", destination == DesktopDestination.RADIO, collapsed = minimized) {
-                onDestinationSelected(DesktopDestination.RADIO)
-            }
-            DesktopSidebarItem(BitChordIcons.Library, "Library", destination == DesktopDestination.LIBRARY, collapsed = minimized) {
-                onDestinationSelected(DesktopDestination.LIBRARY)
-            }
-            DesktopSidebarItem(BitChordIcons.Search, "Search", destination == DesktopDestination.SEARCH, collapsed = minimized) {
-                onDestinationSelected(DesktopDestination.SEARCH)
-            }
-            Spacer(Modifier.height(6.dp))
-            HorizontalDivider(color = desktopChromeDivider())
-            Spacer(Modifier.height(12.dp))
-            if (HISTORY_KEY !in hiddenSidebar) {
-                DesktopSidebarItem(
-                    BitChordIcons.Clock,
-                    "History",
-                    destination == DesktopDestination.HISTORY,
-                    onHide = { DesktopSidebarVisibility.hide(HISTORY_KEY, "History") },
-                    collapsed = minimized,
-                    onClick = { onDestinationSelected(DesktopDestination.HISTORY) },
-                )
-            }
-            val queued by DesktopDownloadQueue.active.collectAsState()
-            if (DOWNLOADS_KEY !in hiddenSidebar) {
-                DesktopSidebarItem(
-                    BitChordIcons.Download,
-                    if (queued.isEmpty()) "Downloads" else "Downloads · ${queued.size}",
-                    destination == DesktopDestination.DOWNLOADS,
-                    onHide = { DesktopSidebarVisibility.hide(DOWNLOADS_KEY, "Downloads") },
-                    collapsed = minimized,
-                    onClick = { onDestinationSelected(DesktopDestination.DOWNLOADS) },
-                )
-            }
-            if (LOCAL_MUSIC_KEY !in hiddenSidebar) {
-                DesktopSidebarItem(
-                    BitChordIcons.Library,
-                    "Local Music",
-                    destination == DesktopDestination.LOCAL_MUSIC,
-                    onHide = { DesktopSidebarVisibility.hide(LOCAL_MUSIC_KEY, "Local Music") },
-                    collapsed = minimized,
-                    onClick = { onDestinationSelected(DesktopDestination.LOCAL_MUSIC) },
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            HorizontalDivider(color = desktopChromeDivider())
-            Spacer(Modifier.height(12.dp))
-            val visibleAccount = accountPlaylists.filterNot { "account:${it.browseId}" in hiddenSidebar }
-            val visibleLocal = localPlaylists.filterNot { "local:${it.id}" in hiddenSidebar }
-            DesktopLazyColumn(
+            Crossfade(
+                targetState = minimized,
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(bottom = 8.dp),
-            ) {
-                items(visibleAccount, key = { "account:${it.browseId}" }) { playlist ->
-                    val liked = playlist.browseId?.removePrefix("VL") == "LM"
-                    DesktopSidebarItem(
-                        Icons.AutoMirrored.Rounded.PlaylistPlay,
-                        playlist.title,
-                        openedCollectionId == playlist.browseId,
-                        artwork = playlist.thumbnailUrl,
-                        liked = liked,
-                        subtitle = if (liked) "Playlist \u2022 Auto" else "Playlist",
-                        collapsed = minimized,
-                        onClick = { onOpenAccountPlaylist(playlist) },
-                        onHide = {
-                            DesktopSidebarVisibility.hide("account:${playlist.browseId}", playlist.title)
-                        },
-                    )
-                }
-                items(visibleLocal, key = { "local:${it.id}" }) { playlist ->
-                    DesktopSidebarItem(
-                        Icons.AutoMirrored.Rounded.PlaylistPlay,
-                        playlist.title,
-                        openedCollectionId == playlist.id,
-                        artwork = playlist.songs.firstOrNull()?.thumbnailUrl,
-                        subtitle = "Playlist \u2022 ${playlist.songs.size} " + if (playlist.songs.size == 1) "song" else "songs",
-                        collapsed = minimized,
-                        onClick = { onOpenLocalPlaylist(playlist) },
-                        onHide = { DesktopSidebarVisibility.hide("local:${playlist.id}", playlist.title) },
-                    )
-                }
-                if (!minimized && visibleAccount.isEmpty() && visibleLocal.isEmpty()) {
-                    item {
-                        Text(
-                            "Your playlists will appear here",
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
-                            color = DesktopSecondary.copy(alpha = 0.68f),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                animationSpec = tween(
+                    durationMillis = if (reduceMotion) 0 else SIDEBAR_CROSSFADE_MS,
+                    easing = DesktopEaseOut,
+                ),
+                label = "sidebarContent",
+            ) { rail ->
+                // Both columns anchor to the window's left edge on the rail's center line, and keep
+                // their full width while fading, so the icons stay in place through the glide.
+                if (rail) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                        Column(
+                            Modifier
+                                .requiredWidth(collapsedWidth)
+                                .fillMaxHeight()
+                                .padding(
+                                    start = SIDEBAR_RAIL_PADDING,
+                                    end = SIDEBAR_RAIL_PADDING,
+                                    top = if (inlineCaption) 4.dp else 8.dp,
+                                    bottom = 16.dp,
+                                ),
+                        ) {
+                            SidebarRailHeader(
+                                onOpenHome = { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
+                                onExpand = { DesktopAppearanceSettings.setSidebarMinimized(false) },
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            SidebarDestinationList(
+                                destination = destination,
+                                settingsOpen = settingsOpen,
+                                accountPlaylists = accountPlaylists,
+                                localPlaylists = localPlaylists,
+                                openedCollectionId = openedCollectionId,
+                                hiddenSidebar = hiddenSidebar,
+                                collapsed = true,
+                                railCenter = railCenter,
+                                playlistState = railPlaylistState,
+                                onDestinationSelected = onDestinationSelected,
+                                onOpenAccountPlaylist = onOpenAccountPlaylist,
+                                onOpenLocalPlaylist = onOpenLocalPlaylist,
+                                onOpenSettings = onOpenSettings,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
+                        Column(
+                            Modifier
+                                .requiredWidth(SIDEBAR_WIDTH)
+                                .fillMaxHeight()
+                                .padding(
+                                    start = SIDEBAR_PADDING,
+                                    end = SIDEBAR_PADDING,
+                                    top = if (inlineCaption) 4.dp else 8.dp,
+                                    bottom = 16.dp,
+                                ),
+                        ) {
+                            SidebarExpandedHeader(
+                                onOpenHome = { onDestinationSelected(DesktopDestination.LISTEN_NOW) },
+                                onCollapse = { DesktopAppearanceSettings.setSidebarMinimized(true) },
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            DesktopSearchField(
+                                query = query,
+                                onQueryChange = onQueryChange,
+                                onSearch = onSearch,
+                                focusRequester = searchFocusRequester,
+                                onFocusChanged = { searchFocused = it },
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            SidebarDestinationList(
+                                destination = destination,
+                                settingsOpen = settingsOpen,
+                                accountPlaylists = accountPlaylists,
+                                localPlaylists = localPlaylists,
+                                openedCollectionId = openedCollectionId,
+                                hiddenSidebar = hiddenSidebar,
+                                collapsed = false,
+                                railCenter = railCenter,
+                                playlistState = expandedPlaylistState,
+                                onDestinationSelected = onDestinationSelected,
+                                onOpenAccountPlaylist = onOpenAccountPlaylist,
+                                onOpenLocalPlaylist = onOpenLocalPlaylist,
+                                onOpenSettings = onOpenSettings,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             }
-            HorizontalDivider(color = desktopChromeDivider())
-            Spacer(Modifier.height(8.dp))
-            if (hiddenSidebar.isNotEmpty()) {
-                DesktopSidebarRestoreRow(hiddenSidebar, collapsed = minimized)
-            }
-            DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen, collapsed = minimized) {
-                onOpenSettings()
-            }
-        }
         }
         Box(
             Modifier
@@ -5366,6 +5328,224 @@ private fun DesktopSidebar(
                 .fillMaxHeight()
                 .background(desktopChromeDivider()),
         )
+    }
+}
+
+/** The rail's head: the larger mark alone with the button beneath it to bring the column back. */
+@Composable
+private fun SidebarRailHeader(
+    onOpenHome: () -> Unit,
+    onExpand: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .height(SIDEBAR_COLLAPSED_HEADER_HEIGHT),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(
+            Modifier
+                .size(SIDEBAR_COLLAPSED_LOGO_TILE)
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClick = onOpenHome),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(Res.drawable.logo),
+                contentDescription = "Sostenuto",
+                modifier = Modifier.size(SIDEBAR_COLLAPSED_LOGO),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        DesktopToolbarButton(
+            onClick = onExpand,
+            size = 28.dp,
+        ) {
+            Icon(
+                BitChordIcons.SidebarExpand,
+                "Show sidebar",
+                tint = DesktopSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/** The expanded head: the wordmark with the fold button at the far end. */
+@Composable
+private fun SidebarExpandedHeader(
+    onOpenHome: () -> Unit,
+    onCollapse: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(SIDEBAR_HEADER_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(Res.drawable.wordmark_text),
+            contentDescription = "Sostenuto",
+            contentScale = ContentScale.Fit,
+            alignment = Alignment.CenterStart,
+            modifier = Modifier
+                .weight(1f)
+                .height(SIDEBAR_WORDMARK_HEIGHT)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpenHome),
+        )
+        DesktopToolbarButton(
+            onClick = onCollapse,
+            size = 28.dp,
+        ) {
+            Icon(
+                BitChordIcons.SidebarCollapse,
+                "Hide sidebar",
+                tint = DesktopSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * The sidebar's destinations and playlists, shared by the full column and the icon rail.
+ * Expanded rows hang their leads on [railCenter], the line the rail's icons sit on.
+ */
+@Composable
+private fun SidebarDestinationList(
+    destination: DesktopDestination,
+    settingsOpen: Boolean,
+    accountPlaylists: List<ShelfItem>,
+    localPlaylists: List<DesktopPlaylist>,
+    openedCollectionId: String?,
+    hiddenSidebar: Map<String, String>,
+    collapsed: Boolean,
+    railCenter: Dp,
+    playlistState: LazyListState,
+    onDestinationSelected: (DesktopDestination) -> Unit,
+    onOpenAccountPlaylist: (ShelfItem) -> Unit,
+    onOpenLocalPlaylist: (DesktopPlaylist) -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val queued by DesktopDownloadQueue.active.collectAsState()
+    val visibleAccount = accountPlaylists.filterNot { "account:${it.browseId}" in hiddenSidebar }
+    val visibleLocal = localPlaylists.filterNot { "local:${it.id}" in hiddenSidebar }
+    Column(modifier) {
+        // One scroll region for destinations and playlists, so a short window scrolls the
+        // navigation instead of squashing the pinned bottom rows (restore, Settings).
+        DesktopLazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            state = playlistState,
+            contentPadding = PaddingValues(bottom = 8.dp),
+        ) {
+            item(key = "destinations") {
+                Column {
+                    DesktopSidebarItem(BitChordIcons.Home, DesktopStrings["home", "Home"], destination == DesktopDestination.LISTEN_NOW, collapsed = collapsed, railCenter = railCenter) {
+                        onDestinationSelected(DesktopDestination.LISTEN_NOW)
+                    }
+                    DesktopSidebarItem(BitChordIcons.Explore, "Explore", destination == DesktopDestination.EXPLORE, collapsed = collapsed, railCenter = railCenter) {
+                        onDestinationSelected(DesktopDestination.EXPLORE)
+                    }
+                    DesktopSidebarItem(Icons.Rounded.Radio, "Radio", destination == DesktopDestination.RADIO, collapsed = collapsed, railCenter = railCenter) {
+                        onDestinationSelected(DesktopDestination.RADIO)
+                    }
+                    DesktopSidebarItem(BitChordIcons.Library, "Library", destination == DesktopDestination.LIBRARY, collapsed = collapsed, railCenter = railCenter) {
+                        onDestinationSelected(DesktopDestination.LIBRARY)
+                    }
+                    DesktopSidebarItem(BitChordIcons.Search, "Search", destination == DesktopDestination.SEARCH, collapsed = collapsed, railCenter = railCenter) {
+                        onDestinationSelected(DesktopDestination.SEARCH)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(color = desktopChromeDivider())
+                    Spacer(Modifier.height(12.dp))
+                    if (HISTORY_KEY !in hiddenSidebar) {
+                        DesktopSidebarItem(
+                            BitChordIcons.Clock,
+                            "History",
+                            destination == DesktopDestination.HISTORY,
+                            onHide = { DesktopSidebarVisibility.hide(HISTORY_KEY, "History") },
+                            collapsed = collapsed,
+                            railCenter = railCenter,
+                            onClick = { onDestinationSelected(DesktopDestination.HISTORY) },
+                        )
+                    }
+                    if (DOWNLOADS_KEY !in hiddenSidebar) {
+                        DesktopSidebarItem(
+                            BitChordIcons.Download,
+                            if (queued.isEmpty()) "Downloads" else "Downloads · ${queued.size}",
+                            destination == DesktopDestination.DOWNLOADS,
+                            onHide = { DesktopSidebarVisibility.hide(DOWNLOADS_KEY, "Downloads") },
+                            collapsed = collapsed,
+                            railCenter = railCenter,
+                            onClick = { onDestinationSelected(DesktopDestination.DOWNLOADS) },
+                        )
+                    }
+                    if (LOCAL_MUSIC_KEY !in hiddenSidebar) {
+                        DesktopSidebarItem(
+                            BitChordIcons.Library,
+                            "Local Music",
+                            destination == DesktopDestination.LOCAL_MUSIC,
+                            onHide = { DesktopSidebarVisibility.hide(LOCAL_MUSIC_KEY, "Local Music") },
+                            collapsed = collapsed,
+                            railCenter = railCenter,
+                            onClick = { onDestinationSelected(DesktopDestination.LOCAL_MUSIC) },
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(color = desktopChromeDivider())
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+            items(visibleAccount, key = { "account:${it.browseId}" }) { playlist ->
+                val liked = playlist.browseId?.removePrefix("VL") == "LM"
+                DesktopSidebarItem(
+                    Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    playlist.title,
+                    openedCollectionId == playlist.browseId,
+                    artwork = playlist.thumbnailUrl,
+                    liked = liked,
+                    subtitle = if (liked) "Playlist • Auto" else "Playlist",
+                    collapsed = collapsed,
+                    railCenter = railCenter,
+                    onClick = { onOpenAccountPlaylist(playlist) },
+                    onHide = {
+                        DesktopSidebarVisibility.hide("account:${playlist.browseId}", playlist.title)
+                    },
+                )
+            }
+            items(visibleLocal, key = { "local:${it.id}" }) { playlist ->
+                DesktopSidebarItem(
+                    Icons.AutoMirrored.Rounded.PlaylistPlay,
+                    playlist.title,
+                    openedCollectionId == playlist.id,
+                    artwork = playlist.songs.firstOrNull()?.thumbnailUrl,
+                    subtitle = "Playlist • ${playlist.songs.size} " + if (playlist.songs.size == 1) "song" else "songs",
+                    collapsed = collapsed,
+                    railCenter = railCenter,
+                    onClick = { onOpenLocalPlaylist(playlist) },
+                    onHide = { DesktopSidebarVisibility.hide("local:${playlist.id}", playlist.title) },
+                )
+            }
+            if (!collapsed && visibleAccount.isEmpty() && visibleLocal.isEmpty()) {
+                item(key = "empty") {
+                    Text(
+                        "Your playlists will appear here",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp),
+                        color = DesktopSecondary.copy(alpha = 0.68f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = desktopChromeDivider())
+        Spacer(Modifier.height(8.dp))
+        if (hiddenSidebar.isNotEmpty()) {
+            DesktopSidebarRestoreRow(hiddenSidebar, collapsed = collapsed, railCenter = railCenter)
+        }
+        DesktopSidebarItem(Icons.Rounded.Settings, "Settings", settingsOpen, collapsed = collapsed, railCenter = railCenter) {
+            onOpenSettings()
+        }
     }
 }
 
@@ -5383,6 +5563,8 @@ private fun DesktopSidebarItem(
     liked: Boolean = false,
     /** The minimized rail: square icon-only rows with no text. */
     collapsed: Boolean = false,
+    /** The x of the center line both states share, so expanded leads hang on the rail's icons. */
+    railCenter: Dp = SIDEBAR_COLLAPSED_WIDTH * 0.5f,
     onClick: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -5426,7 +5608,7 @@ private fun DesktopSidebarItem(
             if (collapsed) {
                 Box(
                     Modifier
-                        .size(SIDEBAR_COLLAPSED_ITEM)
+                        .size(SIDEBAR_ITEM_HEIGHT)
                         .then(itemModifier)
                         .semantics { contentDescription = label },
                     contentAlignment = Alignment.Center,
@@ -5437,12 +5619,13 @@ private fun DesktopSidebarItem(
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = SIDEBAR_ITEM_HEIGHT)
                         .then(itemModifier)
                         .padding(
-                            start = if (subtitle != null) 6.dp else 9.dp,
-                            top = if (subtitle != null) 5.dp else 7.dp,
+                            start = if (subtitle != null) railCenter - SIDEBAR_PADDING - 20.dp else railCenter - SIDEBAR_PADDING - 9.dp,
+                            top = if (subtitle != null) 2.dp else 12.dp,
                             end = if (subtitle != null) DesktopScrollbarGutter else 9.dp,
-                            bottom = if (subtitle != null) 5.dp else 7.dp,
+                            bottom = if (subtitle != null) 2.dp else 12.dp,
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -5526,7 +5709,11 @@ private const val LOCAL_MUSIC_KEY = "dest:LOCAL_MUSIC"
  * something is hidden, so an ordinary sidebar never shows it.
  */
 @Composable
-private fun DesktopSidebarRestoreRow(hidden: Map<String, String>, collapsed: Boolean = false) {
+private fun DesktopSidebarRestoreRow(
+    hidden: Map<String, String>,
+    collapsed: Boolean = false,
+    railCenter: Dp = SIDEBAR_COLLAPSED_WIDTH * 0.5f,
+) {
     var open by remember { mutableStateOf(false) }
     val label = DesktopStrings.format("n_hidden", hidden.size, fallback = "%1\$d hidden")
     Box(
@@ -5537,7 +5724,7 @@ private fun DesktopSidebarRestoreRow(hidden: Map<String, String>, collapsed: Boo
             if (collapsed) {
                 Box(
                     Modifier
-                        .size(SIDEBAR_COLLAPSED_ITEM)
+                        .size(SIDEBAR_ITEM_HEIGHT)
                         .desktopHoverFill()
                         .clickable { open = true }
                         .semantics { contentDescription = label },
@@ -5554,10 +5741,16 @@ private fun DesktopSidebarRestoreRow(hidden: Map<String, String>, collapsed: Boo
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = SIDEBAR_ITEM_HEIGHT)
                         .desktopHoverFill()
                         .clip(RoundedCornerShape(7.dp))
                         .clickable { open = true }
-                        .padding(horizontal = 9.dp, vertical = 7.dp),
+                        .padding(
+                            start = railCenter - SIDEBAR_PADDING - 9.dp,
+                            top = 12.dp,
+                            end = 9.dp,
+                            bottom = 12.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
@@ -6295,11 +6488,21 @@ private val SIDEBAR_PADDING = 12.dp
 
 /** Room for the centered 44dp rows and the vertical scrollbar beside them. */
 private val SIDEBAR_RAIL_PADDING = 4.dp
-private val SIDEBAR_HEADER_HEIGHT = 50.dp
+
+/** The expanded head: wordmark and fold button. Sized so both layouts reach the first row at 82dp. */
+private val SIDEBAR_HEADER_HEIGHT = 30.dp
+private val SIDEBAR_WORDMARK_HEIGHT = 29.dp
 private val SIDEBAR_COLLAPSED_HEADER_HEIGHT = 72.dp
-private val SIDEBAR_COLLAPSED_LOGO_TILE = 42.dp
-private val SIDEBAR_COLLAPSED_LOGO = 38.dp
-private val SIDEBAR_COLLAPSED_ITEM = 44.dp
+private val SIDEBAR_COLLAPSED_LOGO_TILE = 40.dp
+private val SIDEBAR_COLLAPSED_LOGO = 36.dp
+
+/** One sidebar row in either state: the expanded rows match the rail's 44dp pitch. */
+private val SIDEBAR_ITEM_HEIGHT = 44.dp
+
+/** Sidebar width glide: the player sheet's curve and timings, plus the content crossfade. */
+private const val SIDEBAR_OPEN_MS = 360
+private const val SIDEBAR_CLOSE_MS = 280
+private const val SIDEBAR_CROSSFADE_MS = 180
 
 
 @Composable

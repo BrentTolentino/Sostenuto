@@ -92,6 +92,38 @@ internal fun QueueStopAfterControl(
     }
 }
 
+/** Right-click menu for a row in the full player's queue: choose the track to stop after. */
+@Composable
+internal fun QueueTrackContextMenu(
+    stopAfterSelected: Boolean,
+    onStopAfter: () -> Unit,
+    onCancelStopAfter: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    DesktopMenuSurface(onDismiss = onDismiss) {
+        DesktopMenuRow(
+            icon = Icons.Rounded.StopCircle,
+            label = "Stop after this track",
+            selected = stopAfterSelected,
+            onClick = {
+                onStopAfter()
+                onDismiss()
+            },
+        )
+        if (stopAfterSelected) {
+            DesktopMenuDivider()
+            DesktopMenuRow(
+                icon = Icons.Rounded.Close,
+                label = "Cancel stop after",
+                onClick = {
+                    onCancelStopAfter()
+                    onDismiss()
+                },
+            )
+        }
+    }
+}
+
 /** Picks the track after which playback stops, from the current row to the end of the queue. */
 @Composable
 internal fun DesktopQueueStopAfterDialog(
