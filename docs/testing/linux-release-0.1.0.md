@@ -10,8 +10,10 @@ artifacts, AUR) are **PENDING owner**; nothing below claims they were observed.
 **Status: no FAIL in the local audit; owner-gated release steps remain.** Release `v0.1.0` is not
 tagged or published yet, and the AUR package is not submitted yet. Release notes live at
 [docs/releases/sostenuto-v0.1.0.md](../releases/sostenuto-v0.1.0.md). Later progress (the tag,
-published release, AUR checksum pin, and APT repository deployment) is recorded in the
-[2026-12-25 addendum](#post-audit-addendum-2026-12-25-v010-release-aur-checksum-apt-repository)
+published release, AUR checksum pin, APT repository deployment, and AUR Phase 1 validation) is
+recorded in the
+[2026-12-25 addendum](#post-audit-addendum-2026-12-25-v010-release-aur-checksum-apt-repository) and
+the [2026-12-26 addendum](#post-audit-addendum-2026-12-26-aur-phase-one-validation-phase-two-backlog)
 below; the rows and checklists above remain the original 2026-12-23 audit record.
 
 ## Local audit results (`[LOCAL]`)
@@ -451,5 +453,27 @@ staying white.
   `docs/APT_REPO.md` now sets `arch=amd64` in the source line. The `repository.spotify.com`
   `NO_PUBKEY` warning was unrelated/pre-existing. The first live upgrade through apt/Mint Update
   Manager remains pending the next release.
+
+## Post-audit addendum (2026-12-26): AUR phase-one validation, phase-two backlog
+
+- **AUR Phase 1 (owner, CachyOS, 2026-12-26):** ran as a normal user in `packaging/aur/`.
+  `updpkgsums` recomputed the tarball checksum identically
+  (`fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa`), `.SRCINFO` had no diff,
+  and only `PKGBUILD` array formatting changed from `updpkgsums`. `makepkg -si` built and
+  installed `sostenuto 0.1.0-1` (468.22 MiB installed). `namcap PKGBUILD` was clean; the
+  `namcap sostenuto-0.1.0-1-x86_64.pkg.tar.zst` output (2 errors, warnings) was reviewed as
+  expected for the self-contained jpackage app under `/opt` with its bundled Java runtime, and no
+  `PKGBUILD` change was needed: accepted `/opt` ELF path, `java-runtime` false positive (bundled
+  JRE), unstripped `!strip` runtime, empty `lib/app/resources`, bundled `libjvm.so`,
+  runtime-loaded X11/GTK/GL dependencies, and implicitly satisfied libraries. The launch check
+  from the application menu and terminal passed. Full detail is in
+  [linux-packaging.md](linux-packaging.md).
+- **AUR Phase 2 (submission) is on the backlog:** new AUR account registration is temporarily
+  closed (HTTP 503, 2026-12-26: "New account registration is temporarily closed", paused while
+  they deal with a wave of automated account creation; updates on aur-general and the Arch news
+  feed; no manual queue). There is no AUR account yet. The owner monitors for reopening; then
+  register, add the SSH public key, push `PKGBUILD`, `.SRCINFO`, `sostenuto.desktop`, and
+  `sostenuto.png` to `ssh://aur@aur.archlinux.org/sostenuto.git`, and record the push output
+  here.
 
 *Part of the Sostenuto docs: see the [Documentation Map](../../AGENTS.md#documentation-map).*

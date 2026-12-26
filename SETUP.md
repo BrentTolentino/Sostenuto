@@ -105,7 +105,9 @@ install a menu entry by itself.
   `sostenuto.desktop` and `sostenuto.png` sit beside the `PKGBUILD`. The source tarball checksum
   is pinned to the `v0.1.0` tag archive. After a new release tag is pushed, run `updpkgsums` in
   `packaging/aur/` and regenerate `.SRCINFO` with `makepkg --printsrcinfo > .SRCINFO`. The package
-  depends on `alsa-lib` and the desktop libraries; it is not yet submitted to the AUR.
+  depends on `alsa-lib` and the desktop libraries; Phase 1 validation passed on CachyOS, and it is
+  not yet submitted to the AUR (submission is backlogged while AUR account registration is
+  temporarily closed).
 
 - **CI:** `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests;
   `.github/workflows/desktop-release.yml` runs on a published GitHub release (or manually with a

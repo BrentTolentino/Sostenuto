@@ -147,7 +147,8 @@ launch remain `[HOST]`/CI checks.
 - ALSA is loaded at runtime through JNA `libasound`, so the AUR package includes `alsa-lib`
   (Mint/Ubuntu equivalent: `libasound2`).
 - The PKGBUILD `depends` list contains the plan's expected Arch package set plus `alsa-lib`;
-  final `namcap` validation on CachyOS is pending.
+  the owner's CachyOS Phase 1 run on 2026-12-26 confirmed it installs and runs (see the CachyOS
+  PKGBUILD result below).
 
 ### Checksums
 
@@ -229,6 +230,40 @@ Record `makepkg`/`namcap` output, installed files (`/opt/sostenuto`, `/usr/bin/s
 `makepkg`/`namcap` are not available in the container (no Arch tools); only `bash -n` was run
 locally. The `v0.1.0` tarball checksum is pinned in the committed files.
 
+**Result (2026-12-26): Phase 1 passed on CachyOS (KDE Wayland), run as a normal user.**
+
+- `updpkgsums` / `makepkg --printsrcinfo > .SRCINFO`: the tarball checksum recomputed identically
+  (`fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa`), `.SRCINFO` had no diff,
+  and the only `PKGBUILD` diff was `updpkgsums` reflowing the `sha256sums` array formatting.
+- `makepkg -si` built and installed `sostenuto 0.1.0-1` (468.22 MiB installed; source validation
+  passed; icon and desktop MIME cache hooks ran normally). No source or checksum changes were
+  needed.
+- `namcap PKGBUILD` printed no findings.
+- `namcap sostenuto-0.1.0-1-x86_64.pkg.tar.zst` reported 2 errors and warnings; all were
+  reviewed as expected for a self-contained jpackage app that bundles its own Java runtime under
+  `/opt`, and no `PKGBUILD` change was needed:
+  - `E: ELF files outside of a valid path ('opt/')` — accepted exception: `/opt/<app>` is the
+    standard place for self-contained apps that bundle their own runtime (for example `code` and
+    `discord`).
+  - `E: Dependency java-runtime detected and not included` — false positive: the class files run
+    on the bundled runtime in `/opt/sostenuto/lib/runtime`, so a system `java-runtime` would be
+    redundant and is correctly omitted.
+  - `W: ELF file ... is unstripped` — intentional: `options=('!strip')` protects the bundled
+    runtime and native libraries.
+  - `W: Directory (opt/sostenuto/lib/app/resources) is empty` — jpackage artifact.
+  - `W: Referenced library 'libjvm.so' is an uninstalled dependency` — `libjvm.so` is bundled in
+    `/opt/sostenuto/lib/runtime/lib/server/`, not missing from the system.
+  - `W: Unused shared library ...` — harmless namcap noise from bundled runtime libraries.
+  - `W: Dependency ... detected and implicitly satisfied` — informational; the declared
+    dependency closure already provides them.
+  - `W: Dependency included, but may not be needed` (13 X11/GTK/GL libraries) — false alarm:
+    those libraries are loaded at runtime rather than linked directly and must stay in `depends`.
+- The launch check from the application menu and terminal passed.
+- AUR submission (Phase 2) is on the backlog: new AUR account registration is temporarily closed
+  (HTTP 503, 2026-12-26). The owner monitors Arch news and aur-general; once registration reopens,
+  register the account, add the SSH public key, and push the four files in `packaging/aur/` to
+  `ssh://aur@aur.archlinux.org/sostenuto.git`.
+
 ### GitHub Actions release workflow
 
 Expected: publishing release tag `v0.1.0` (or `workflow_dispatch` with tag `v0.1.0`) runs
@@ -290,7 +325,9 @@ showing a newer release is pending the next release; the choice and URL trust ar
 | `packageDeb` | PASS (user-local `fakeroot`; 317 MB deb, metadata inspected) | PENDING owner (install/launch/remove) |
 | AppImage staging | PASS with stub tool | PENDING owner/CI (real appimagetool build + launch) |
 | Mint deb install/launch/remove/`WM_CLASS` | NOT POSSIBLE (headless container) | PENDING owner |
-| CachyOS AppImage/PKGBUILD/`namcap` | NOT POSSIBLE (no Arch tools) | PENDING owner |
+| CachyOS PKGBUILD/`namcap` (Phase 1) | NOT POSSIBLE (no Arch tools) | PASS (owner, 2026-12-26: `makepkg -si` built/installed; `namcap` reviewed as expected; no PKGBUILD change) |
+| CachyOS AppImage | NOT POSSIBLE (no Arch tools) | PENDING owner |
+| AUR submission (Phase 2) | — | BACKLOG: AUR new-account registration temporarily closed (2026-12-26); owner monitoring Arch news/aur-general |
 | Release workflow run | NOT POSSIBLE (no GitHub credentials) | PASS (owner, run 51734117877, 2026-12-25; both assets) |
 | Live Linux update button | NOT POSSIBLE (no published release) | PENDING owner (next release; logic unit-tested) |
 | APT repository | PASS (local builder/signer with real deb; owner workflow run 51752146168, 2026-12-25) | PASS (owner Mint client accepted signed InRelease, 0.1.0 listed from repo; next-release upgrade pending) |
@@ -308,7 +345,9 @@ showing a newer release is pending the next release; the choice and URL trust ar
   (`c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e`) and `sostenuto.png`
   (`63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16`) match the committed
   files. (The `9739d850...` value in the 2026-12-23 emerald addendum is stale; the current files
-  match `.SRCINFO`.) Owner `makepkg -si`/`namcap` validation and AUR submission remain pending.
+  match `.SRCINFO`.) Owner `makepkg -si`/`namcap` Phase 1 validation passed on CachyOS on
+  2026-12-26 (see the CachyOS PKGBUILD result above); AUR submission (Phase 2) is backlogged while
+  AUR new-account registration is temporarily closed.
 - APT repository: added `packaging/apt/publish-repo.sh` (builds/signs `pool/` and `dists/stable/`
   with `InRelease`, `Release.gpg`, the exported keyring and `repo-version.txt`) and
   `.github/workflows/desktop-apt-repo.yml` (stable release or manual tag, waits for the release

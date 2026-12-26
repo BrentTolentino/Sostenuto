@@ -39,8 +39,9 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
    - CachyOS / Arch: `packaging/aur/PKGBUILD` (with `sostenuto.desktop`, `sostenuto.png`, and
      `.SRCINFO` beside it) builds with `makepkg -si` from the `v0.1.0` release tag. Never run
      `makepkg` as root. The tarball checksum is pinned to the `v0.1.0` tag archive; after a new
-     tag run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`. Not yet
-     submitted to the AUR.
+     tag run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`. Phase 1
+     validation passed on CachyOS (2026-12-26); AUR submission (Phase 2) is on the backlog while
+     AUR new-account registration is temporarily closed (monitor Arch news and aur-general).
    - CI: `.github/workflows/desktop-check.yml` runs the JVM tests on pushes and pull requests;
      `.github/workflows/desktop-release.yml` runs on a published release (or manual tag input) and
      attaches `Sostenuto-<ver>-linux-amd64.deb` and `Sostenuto-<ver>-linux-x86_64.AppImage`.
@@ -107,9 +108,10 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
 4. AUR (owner, on CachyOS): for a new version run `updpkgsums` and
    `makepkg --printsrcinfo > .SRCINFO` in `packaging/aur/`, validate with `makepkg -si` and
    `namcap`, push the updated packaging and submit the `sostenuto` package to the AUR. The
-   `v0.1.0` checksum is already pinned; validation and submission are still pending.
+   `v0.1.0` checksum is already pinned and Phase 1 validation passed on CachyOS on 2026-12-26;
+   AUR submission (Phase 2) is on the backlog until AUR new-account registration reopens.
 
-## Where things stand (25 Dec 2026)
+## Where things stand (26 Dec 2026)
 
 - Sostenuto is a fresh fork based on Brio v1.22.3 (base commit `4565d173`). Steps 1–8 are
   implemented and the **0.1.0 release is tagged and published**: tag `v0.1.0` (`74d2dbc3`),
@@ -127,8 +129,18 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
   apt. The first live upgrade through apt/Mint Update Manager is pending the next release.
   Setup and client commands are in [docs/APT_REPO.md](APT_REPO.md).
 - AUR (CachyOS updates): the `v0.1.0` tarball SHA-256 is pinned in `packaging/aur/PKGBUILD` and
-  `.SRCINFO`; `makepkg -si` validation, `namcap`, and the AUR submission are still pending the
-  owner on CachyOS.
+  `.SRCINFO`, and Phase 1 validation passed on CachyOS on 2026-12-26: `updpkgsums`/`.SRCINFO`
+  checks left the checksum unchanged (only `PKGBUILD` array formatting reflowed), `makepkg -si`
+  built and installed `sostenuto 0.1.0-1` (468.22 MiB), `namcap PKGBUILD` was clean, the package
+  `namcap` output was reviewed as expected for the bundled runtime with no `PKGBUILD` change
+  (accepted `/opt` ELF path, bundled-JRE `java-runtime` false positive, unstripped `!strip`
+  runtime, empty resources directory, bundled `libjvm.so`, runtime-loaded X11/GTK/GL
+  dependencies), and the launch check from the application menu and terminal passed. AUR
+  submission (Phase 2) is on the backlog: new AUR account registration is temporarily closed
+  (HTTP 503, 2026-12-26) and there is no AUR account yet. The owner monitors Arch news and
+  aur-general; once registration reopens, register, add the SSH public key, and push the four
+  files in `packaging/aur/` to `ssh://aur@aur.archlinux.org/sostenuto.git`. Details:
+  [docs/testing/linux-packaging.md](testing/linux-packaging.md).
 - Discord presence: Sostenuto's desktop presence uses its own Discord application,
   `DISCORD_APPLICATION_ID = "1586020093748580494"` in `DesktopIdentity.kt`, registered in the
   Discord Developer Portal as **Sostenuto** (public RPC metadata verified 2026-12-25). The
@@ -140,9 +152,10 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
   FAIL; its checklist and owner actions are in
   [docs/testing/linux-release-0.1.0.md](testing/linux-release-0.1.0.md). Release notes are at
   [docs/releases/sostenuto-v0.1.0.md](releases/sostenuto-v0.1.0.md). Remaining `[HOST]` checks
-  (live update prompt for a newer release, AUR build/`namcap`, `xprop WM_CLASS`) and the
-  first live APT upgrade are pending; the APT deployment and Mint 0.1.0 verification are
-  recorded in `docs/testing/linux-*.md`.
+  (live update prompt for a newer release, `xprop WM_CLASS`) and the first live APT upgrade are
+  pending; AUR submission (Phase 2) is backlogged pending AUR registration reopening. The APT
+  deployment, Mint 0.1.0 verification, and CachyOS AUR Phase 1 validation are recorded in
+  `docs/testing/linux-*.md`.
 - Known limits (0.1.0):
   - A direct `hw:` ALSA device may return EBUSY when PipeWire/PulseAudio holds the card;
     Sostenuto falls back to the system mixer and labels it honestly. No native PipeWire client
@@ -161,8 +174,9 @@ Paste this whole file to the assistant (Claude, GPT or anyone) at the start of a
     `xprop WM_CLASS` confirmation.
   - AppImage requires FUSE unless run with `--appimage-extract-and-run`.
   - AUR pipeline: the `PKGBUILD`/`.SRCINFO` checksum is pinned to the `v0.1.0` tag archive;
-    after a new tag run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`. The package is not
-    submitted to the AUR yet.
+    after a new tag run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`. Phase 1 validation
+    passed on CachyOS (2026-12-26); the package is not submitted to the AUR yet — submission is
+    backlogged while new AUR account registration is temporarily closed.
   - In the **Update available** dialog on Linux the confirm button reads **Download** and
     opens the Sostenuto release page; it never installs in place. An installed 0.1.0 build
     should show no false prompt while 0.1.0 is latest; live verification of a newer release is

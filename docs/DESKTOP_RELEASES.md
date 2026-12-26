@@ -141,7 +141,10 @@ append it automatically, unlike the Android workflow). Describe Sostenuto's Linu
    `makepkg -si` and `namcap PKGBUILD` / `namcap sostenuto-*.pkg.tar.zst`, commit the updated
    `PKGBUILD` + `.SRCINFO` to `main` (a post-release packaging commit; do not move the tag), and
    submit to the AUR at `ssh://aur@aur.archlinux.org/sostenuto.git`. Never run `makepkg` as root.
-   The `v0.1.0` checksum is already pinned; build validation and the AUR submission are pending.
+   The `v0.1.0` checksum is already pinned and Phase 1 validation (`makepkg -si`, `namcap`, launch)
+   passed on CachyOS on 2026-12-26; AUR submission is backlogged while new AUR account
+   registration is temporarily closed (monitor Arch news and aur-general, then register and push
+   the four files in `packaging/aur/` to `ssh://aur@aur.archlinux.org/sostenuto.git`).
 
 ## 7. Release checklist
 

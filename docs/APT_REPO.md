@@ -2,8 +2,8 @@
 
 Sostenuto's `.deb` is published into a signed APT repository on GitHub Pages. Linux Mint users add
 the repository once; `apt` and Mint Update Manager then offer new Sostenuto versions with normal
-updates. CachyOS uses the AUR package `sostenuto` (or the AppImage), so no APT setup is needed
-there.
+updates. CachyOS uses the `packaging/aur/PKGBUILD` (the AUR package `sostenuto` once submission
+reopens) or the AppImage, so no APT setup is needed there.
 
 - **Workflow:** `.github/workflows/desktop-apt-repo.yml`
 - **Builder/signer:** `packaging/apt/publish-repo.sh`
