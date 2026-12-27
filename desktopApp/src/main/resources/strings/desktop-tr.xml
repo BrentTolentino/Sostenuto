@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">Çeviri kullanılamıyor</string>
     <string name="d_what_the_translate_button_translates_into">Şarkı sözlerindeki çevir düğmesinin çevirdiği dil</string>
     <string name="d_off">Kapalı</string>
+    <string name="d_sort_sample_rate">Örnekleme hızı</string>
+    <string name="d_sort_sample_rate_highest">Örnekleme hızı (en yüksek)</string>
+    <string name="d_sort_sample_rate_lowest">Örnekleme hızı (en düşük)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Yalnızca Hi-Res</string>
+    <string name="d_no_hi_res_tracks">Burada Hi-Res parça yok</string>
+    <string name="d_no_hi_res_tracks_hint">CD kalitesinin üzerindeki kayıpsız dosyalar burada görünecek.</string>
+    <string name="d_expand_group">Genişlet</string>
+    <string name="d_collapse_group">Daralt</string>
 </resources>

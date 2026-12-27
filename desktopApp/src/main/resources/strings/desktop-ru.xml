@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">Перевод недоступен</string>
     <string name="d_what_the_translate_button_translates_into">На какой язык кнопка перевода переводит текст песни</string>
     <string name="d_off">Выключено</string>
+    <string name="d_sort_sample_rate">Частота дискретизации</string>
+    <string name="d_sort_sample_rate_highest">Частота дискретизации (выше)</string>
+    <string name="d_sort_sample_rate_lowest">Частота дискретизации (ниже)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Только Hi-Res</string>
+    <string name="d_no_hi_res_tracks">Здесь нет Hi-Res треков</string>
+    <string name="d_no_hi_res_tracks_hint">Файлы без потерь качества выше CD появятся здесь.</string>
+    <string name="d_expand_group">Развернуть</string>
+    <string name="d_collapse_group">Свернуть</string>
 </resources>

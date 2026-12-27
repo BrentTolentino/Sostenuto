@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">Tłumaczenie niedostępne</string>
     <string name="d_what_the_translate_button_translates_into">Na jaki język przycisk tłumaczenia przekłada tekst</string>
     <string name="d_off">Wyłączone</string>
+    <string name="d_sort_sample_rate">Częstotliwość</string>
+    <string name="d_sort_sample_rate_highest">Częstotliwość (najwyższa)</string>
+    <string name="d_sort_sample_rate_lowest">Częstotliwość (najniższa)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Tylko Hi-Res</string>
+    <string name="d_no_hi_res_tracks">Brak utworów Hi-Res</string>
+    <string name="d_no_hi_res_tracks_hint">Pliki bezstratne powyżej jakości CD pojawią się tutaj.</string>
+    <string name="d_expand_group">Rozwiń</string>
+    <string name="d_collapse_group">Zwiń</string>
 </resources>

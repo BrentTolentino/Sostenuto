@@ -91,4 +91,13 @@
     <string name="d_translation_unavailable">Translation unavailable</string>
     <string name="d_what_the_translate_button_translates_into">What the translate button on the lyrics translates into</string>
     <string name="d_off">Off</string>
+    <string name="d_sort_sample_rate">Sample rate</string>
+    <string name="d_sort_sample_rate_highest">Sample rate (highest)</string>
+    <string name="d_sort_sample_rate_lowest">Sample rate (lowest)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Hi-Res only</string>
+    <string name="d_no_hi_res_tracks">No Hi-Res tracks here</string>
+    <string name="d_no_hi_res_tracks_hint">Lossless files above CD quality will appear here.</string>
+    <string name="d_expand_group">Expand</string>
+    <string name="d_collapse_group">Collapse</string>
 </resources>

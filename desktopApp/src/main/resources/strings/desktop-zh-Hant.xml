@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">無法翻譯</string>
     <string name="d_what_the_translate_button_translates_into">歌詞翻譯按鈕翻譯成的語言</string>
     <string name="d_off">關閉</string>
+    <string name="d_sort_sample_rate">取樣率</string>
+    <string name="d_sort_sample_rate_highest">取樣率（最高）</string>
+    <string name="d_sort_sample_rate_lowest">取樣率（最低）</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">僅 Hi-Res</string>
+    <string name="d_no_hi_res_tracks">此處沒有 Hi-Res 曲目</string>
+    <string name="d_no_hi_res_tracks_hint">高於 CD 音質的無損檔案會顯示在這裡。</string>
+    <string name="d_expand_group">展開</string>
+    <string name="d_collapse_group">收起</string>
 </resources>

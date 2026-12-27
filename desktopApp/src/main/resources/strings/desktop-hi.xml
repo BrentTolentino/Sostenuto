@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">अनुवाद उपलब्ध नहीं है</string>
     <string name="d_what_the_translate_button_translates_into">बोल का अनुवाद बटन किस भाषा में अनुवाद करता है</string>
     <string name="d_off">बंद</string>
+    <string name="d_sort_sample_rate">सैंपल दर</string>
+    <string name="d_sort_sample_rate_highest">सैंपल दर (उच्चतम)</string>
+    <string name="d_sort_sample_rate_lowest">सैंपल दर (न्यूनतम)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">केवल Hi-Res</string>
+    <string name="d_no_hi_res_tracks">यहाँ कोई Hi-Res ट्रैक नहीं है</string>
+    <string name="d_no_hi_res_tracks_hint">CD गुणवत्ता से ऊपर की लॉसलेस फ़ाइलें यहाँ दिखाई देंगी।</string>
+    <string name="d_expand_group">विस्तृत करें</string>
+    <string name="d_collapse_group">संक्षिप्त करें</string>
 </resources>

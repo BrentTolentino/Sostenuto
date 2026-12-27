@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">翻訳を利用できません</string>
     <string name="d_what_the_translate_button_translates_into">歌詞の翻訳ボタンが翻訳する言語</string>
     <string name="d_off">オフ</string>
+    <string name="d_sort_sample_rate">サンプルレート</string>
+    <string name="d_sort_sample_rate_highest">サンプルレート（高い順）</string>
+    <string name="d_sort_sample_rate_lowest">サンプルレート（低い順）</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">ハイレゾのみ</string>
+    <string name="d_no_hi_res_tracks">ハイレゾ曲はありません</string>
+    <string name="d_no_hi_res_tracks_hint">CD を超える品質のロスレスファイルがここに表示されます。</string>
+    <string name="d_expand_group">展開</string>
+    <string name="d_collapse_group">折りたたむ</string>
 </resources>

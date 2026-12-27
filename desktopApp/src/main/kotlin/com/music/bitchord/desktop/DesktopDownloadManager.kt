@@ -41,7 +41,7 @@ object DesktopDownloadManager {
             val target = directory.resolve("$safeName.$extension")
             val temporary = directory.resolve(".$safeName.$extension.part")
             if (Files.isRegularFile(target) && Files.size(target) > 0L) {
-                return Result.success(song.copy(localUri = target.toUri().toString(), localPath = target.toString()))
+                return Result.success(withSavedMetadata(song, target))
             }
 
             if (manifest) {
@@ -58,7 +58,7 @@ object DesktopDownloadManager {
                 }
                 check(Files.size(temporary) > 0L) { "Download failed: nothing was sent" }
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
-                return Result.success(song.copy(localUri = target.toUri().toString(), localPath = target.toString()))
+                return Result.success(withSavedMetadata(song, target))
             }
 
             val existing = if (Files.isRegularFile(temporary)) Files.size(temporary) else 0L
@@ -107,7 +107,7 @@ object DesktopDownloadManager {
             }.getOrElse {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING)
             }
-            Result.success(song.copy(localUri = target.toUri().toString(), localPath = target.toString()))
+            Result.success(withSavedMetadata(song, target))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
@@ -116,6 +116,12 @@ object DesktopDownloadManager {
             if (job != null) activeJobs.remove(song.videoId, job)
         }
     }
+
+    /** Points the record at the saved file and carries the header's real quality into it. */
+    private fun withSavedMetadata(song: Song, target: Path): Song =
+        DesktopLocalMusic.inspectQuality(target, fresh = true).applyTo(
+            song.copy(localUri = target.toUri().toString(), localPath = target.toString()),
+        )
 
     fun cancel(videoId: String) {
         activeJobs[videoId]?.cancel(CancellationException("Download cancelled"))

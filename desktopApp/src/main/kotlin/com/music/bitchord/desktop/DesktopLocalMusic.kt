@@ -233,16 +233,8 @@ object DesktopLocalMusic {
         val identity = absolutePath.toString()
         val parsed = parseFileName(nameWithoutExtension)
         val tags = DesktopLocalTags.forFile(absolutePath, attributes?.size() ?: 0L, modified?.toEpochMilli() ?: 0L, freshTags)
-        val codec = extension.lowercase(Locale.ROOT).let { value ->
-            when (value) {
-                "flac" -> "FLAC"
-                "wav" -> "WAV"
-                "aac", "m4a" -> "AAC"
-                "ogg" -> "OGG"
-                "webm" -> "OPUS"
-                else -> value.uppercase(Locale.ROOT)
-            }
-        }
+        val codec = DesktopLocalQuality.codecName(tags.codec, extension)
+        val bits = tags.bitsPerSample?.takeIf { DesktopLocalQuality.isLossless(codec) }
         return Song(
             videoId = "local:$identity",
             // The file's own tags win; the name is the fallback for untagged files.
@@ -261,6 +253,36 @@ object DesktopLocalMusic {
             localDateAddedSeconds = added.epochSecond,
             localDateModifiedSeconds = modified?.epochSecond,
             sourceQuality = codec,
+            sourceHiRes = DesktopLocalQuality.isHiRes(codec, tags.sampleRateHz, bits),
+            localSampleRateHz = tags.sampleRateHz,
+            localBitsPerSample = bits,
+            localChannels = tags.channels,
+            localFormat = codec,
+            localFileSizeBytes = attributes?.size()?.takeIf { it > 0L },
+        )
+    }
+
+    /**
+     * Reads a saved file's quality metadata from its header (cached) so a download can carry it
+     * into its library entry. Never throws; an unreadable header leaves the codec empty.
+     */
+    internal fun inspectQuality(path: Path, fresh: Boolean = false): DesktopLocalInspection {
+        val absolute = path.toAbsolutePath().normalize()
+        val attributes = runCatching {
+            Files.readAttributes(absolute, BasicFileAttributes::class.java)
+        }.getOrNull()
+        val size = attributes?.size()?.takeIf { it > 0L }
+        val modified = attributes?.lastModifiedTime()?.toInstant()?.toEpochMilli() ?: 0L
+        val tags = DesktopLocalTags.forFile(absolute, size ?: 0L, modified, fresh)
+        val codec = tags.codec?.let { DesktopLocalQuality.codecName(it, absolute.extension) }
+        val bits = tags.bitsPerSample?.takeIf { codec != null && DesktopLocalQuality.isLossless(codec) }
+        return DesktopLocalInspection(
+            codec = codec,
+            sampleRateHz = tags.sampleRateHz,
+            bitsPerSample = bits,
+            channels = tags.channels,
+            fileSizeBytes = size,
+            hiRes = DesktopLocalQuality.isHiRes(codec, tags.sampleRateHz, bits),
         )
     }
 
@@ -276,6 +298,35 @@ object DesktopLocalMusic {
     private data class ParsedName(val title: String, val artist: String)
 }
 
+/** What inspecting a local file's header found; [codec] is null when the header could not be read. */
+internal data class DesktopLocalInspection(
+    val codec: String? = null,
+    val sampleRateHz: Int? = null,
+    val bitsPerSample: Int? = null,
+    val channels: Int? = null,
+    val fileSizeBytes: Long? = null,
+    val hiRes: Boolean = false,
+) {
+    /**
+     * Copies the probed metadata onto [song]. When the header was unreadable, the existing
+     * online quality labels stay in place rather than being wiped.
+     */
+    fun applyTo(song: Song): Song {
+        val probed = codec ?: return song.copy(
+            localFileSizeBytes = fileSizeBytes ?: song.localFileSizeBytes,
+        )
+        return song.copy(
+            sourceQuality = probed,
+            sourceHiRes = hiRes,
+            localSampleRateHz = sampleRateHz,
+            localBitsPerSample = bitsPerSample,
+            localChannels = channels,
+            localFormat = probed,
+            localFileSizeBytes = fileSizeBytes ?: song.localFileSizeBytes,
+        )
+    }
+}
+
 enum class DesktopLibrarySort {
     TITLE_ASC,
     TITLE_DESC,
@@ -287,6 +338,29 @@ enum class DesktopLibrarySort {
     ALBUM_ASC,
     FILENAME_ASC,
     FOLDER_ASC,
+    SAMPLE_RATE_DESC,
+    SAMPLE_RATE_ASC,
+}
+
+/**
+ * Orders grouped tabs (Artists, Albums, Folders) for [sort]. The sample-rate sorts rank groups
+ * by their best or lowest track, matching ReChord; other sorts stay alphabetical.
+ */
+internal fun sortLibraryGroups(
+    groups: Map<String, List<Song>>,
+    sort: DesktopLibrarySort,
+): List<Map.Entry<String, List<Song>>> = when (sort) {
+    DesktopLibrarySort.SAMPLE_RATE_DESC -> groups.entries.sortedWith(
+        compareByDescending<Map.Entry<String, List<Song>>> { entry ->
+            entry.value.mapNotNull { it.normalizedSampleRateHz() }.maxOrNull() ?: 0
+        }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.key },
+    )
+    DesktopLibrarySort.SAMPLE_RATE_ASC -> groups.entries.sortedWith(
+        compareBy<Map.Entry<String, List<Song>>> { entry ->
+            entry.value.mapNotNull { it.normalizedSampleRateHz() }.minOrNull() ?: Int.MAX_VALUE
+        }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.key },
+    )
+    else -> groups.entries.sortedBy { it.key.lowercase() }
 }
 
 /** The folder a local file sits in, or null for a song that isn't a file on this computer. */
@@ -347,5 +421,19 @@ fun List<Song>.sortedForDesktopLibrary(sort: DesktopLibrarySort): List<Song> = w
     DesktopLibrarySort.FOLDER_ASC -> sortedWith(
         compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.localFolder().orEmpty() }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.localPath.orEmpty() },
+    )
+    // Highest sample rate first, then deeper bit depth; files without a reading sort last.
+    DesktopLibrarySort.SAMPLE_RATE_DESC -> sortedWith(
+        compareByDescending<Song> { it.normalizedSampleRateHz() ?: 0 }
+            .thenByDescending { it.normalizedBitsPerSample() ?: 0 }
+            .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title)
+            .thenBy { it.videoId },
+    )
+    DesktopLibrarySort.SAMPLE_RATE_ASC -> sortedWith(
+        compareBy<Song> { it.normalizedSampleRateHz() == null }
+            .thenBy { it.normalizedSampleRateHz() ?: Int.MAX_VALUE }
+            .thenBy { it.normalizedBitsPerSample() ?: Int.MAX_VALUE }
+            .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title)
+            .thenBy { it.videoId },
     )
 }

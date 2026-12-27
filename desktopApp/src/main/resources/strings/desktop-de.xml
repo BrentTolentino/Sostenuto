@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">Übersetzung nicht verfügbar</string>
     <string name="d_what_the_translate_button_translates_into">Wonach die Übersetzen-Schaltfläche im Liedtext übersetzt</string>
     <string name="d_off">Aus</string>
+    <string name="d_sort_sample_rate">Abtastrate</string>
+    <string name="d_sort_sample_rate_highest">Abtastrate (höchste)</string>
+    <string name="d_sort_sample_rate_lowest">Abtastrate (niedrigste)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Nur Hi-Res</string>
+    <string name="d_no_hi_res_tracks">Keine Hi-Res-Titel vorhanden</string>
+    <string name="d_no_hi_res_tracks_hint">Verlustfreie Dateien über CD-Qualität erscheinen hier.</string>
+    <string name="d_expand_group">Erweitern</string>
+    <string name="d_collapse_group">Einklappen</string>
 </resources>

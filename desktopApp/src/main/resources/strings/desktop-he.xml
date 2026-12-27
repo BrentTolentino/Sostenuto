@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">התרגום אינו זמין</string>
     <string name="d_what_the_translate_button_translates_into">לאיזו שפה כפתור התרגום מתרגם את המילים</string>
     <string name="d_off">כבוי</string>
+    <string name="d_sort_sample_rate">קצב דגימה</string>
+    <string name="d_sort_sample_rate_highest">קצב דגימה (הגבוה ביותר)</string>
+    <string name="d_sort_sample_rate_lowest">קצב דגימה (הנמוך ביותר)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Hi-Res בלבד</string>
+    <string name="d_no_hi_res_tracks">אין כאן רצועות Hi-Res</string>
+    <string name="d_no_hi_res_tracks_hint">קבצי Lossless באיכות מעל CD יופיעו כאן.</string>
+    <string name="d_expand_group">הרחב</string>
+    <string name="d_collapse_group">כווץ</string>
 </resources>

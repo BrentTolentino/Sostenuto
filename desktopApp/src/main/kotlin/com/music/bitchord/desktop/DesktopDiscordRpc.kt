@@ -20,6 +20,8 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.Locale
 import java.util.UUID
@@ -224,7 +226,7 @@ internal object DesktopDiscordRpc {
                         .ifBlank { DesktopDiscordSettings.APP_NAME },
                     details = title,
                     state = song.artist,
-                    detailsUrl = watchUrl(song),
+                    detailsUrl = discordWatchUrl(song),
                     // No usable artwork sends none, and Discord draws the
                     // Sostenuto application's icon instead.
                     largeImage = art?.let(RpcImage::ExternalImage),
@@ -312,9 +314,10 @@ internal object DesktopDiscordRpc {
     /** The buttons as configured: text with its variables filled in, and hidden ones dropped. */
     private fun buttonLabels(song: Song): List<Pair<String, String>> = buildList {
         val settings = DesktopDiscordSettings
-        if (settings.button1Visible.value) {
+        val watch = discordWatchUrl(song)
+        if (settings.button1Visible.value && watch != null) {
             val text = settings.button1Text.value.ifEmpty { DesktopDiscordSettings.DEFAULT_BUTTON_1 }
-            add(settings.resolveVariables(text, song.title, song.artist, song.albumName) to watchUrl(song))
+            add(settings.resolveVariables(text, song.title, song.artist, song.albumName) to watch)
         }
         if (settings.button2Visible.value) {
             val text = settings.button2Text.value.ifEmpty { DesktopDiscordSettings.DEFAULT_BUTTON_2 }
@@ -354,8 +357,6 @@ internal object DesktopDiscordRpc {
 
     private fun superProperties(): String = superProperties
 
-    private fun watchUrl(song: Song) = "https://music.youtube.com/watch?v=${song.videoId}"
-
     private const val KEY_TOKEN = "discord_token"
     private const val KEY_USERNAME = "discord_username"
     private const val KEY_ENABLED = "discord_rpc_enabled"
@@ -363,6 +364,25 @@ internal object DesktopDiscordRpc {
     /** How long a scan that found no local Discord holds off the next one. */
     private const val PROBE_BACKOFF_MS = 10_000L
     private const val PROJECT_URL = DesktopIdentity.REPO_URL
+    private val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
+
+    internal fun discordWatchUrl(song: Song): String? {
+        if (YOUTUBE_VIDEO_ID.matches(song.videoId)) {
+            return "https://music.youtube.com/watch?v=${song.videoId}"
+        }
+        // Local files carry "local:<path>" as their id. Discord rejects a
+        // presence whose link is not a valid URL, so link to a YouTube Music
+        // search for the track instead — or leave the button out.
+        val title = song.title.trim()
+        if (title.isEmpty()) return null
+        val query = listOf(
+            title,
+            song.artist.trim().takeUnless { it.equals("On This Computer", ignoreCase = true) }.orEmpty(),
+        ).filter(String::isNotEmpty).joinToString(" ")
+        if (query.isEmpty()) return null
+        val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8).replace("+", "%20")
+        return "https://music.youtube.com/search?q=$encoded"
+    }
     private const val APPLICATION_ID = DesktopIdentity.DISCORD_APPLICATION_ID
     private const val ART_PX = 480
     private const val CLIENT_VERSION = "0.0.83"

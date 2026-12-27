@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">Tradução indisponível</string>
     <string name="d_what_the_translate_button_translates_into">Para qual idioma o botão de traduzir da letra traduz</string>
     <string name="d_off">Desligado</string>
+    <string name="d_sort_sample_rate">Taxa de amostragem</string>
+    <string name="d_sort_sample_rate_highest">Taxa de amostragem (maior)</string>
+    <string name="d_sort_sample_rate_lowest">Taxa de amostragem (menor)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Apenas Hi-Res</string>
+    <string name="d_no_hi_res_tracks">Nenhuma faixa Hi-Res aqui</string>
+    <string name="d_no_hi_res_tracks_hint">Arquivos sem perdas acima da qualidade de CD aparecerão aqui.</string>
+    <string name="d_expand_group">Expandir</string>
+    <string name="d_collapse_group">Recolher</string>
 </resources>

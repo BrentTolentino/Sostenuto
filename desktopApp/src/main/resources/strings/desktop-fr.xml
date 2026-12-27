@@ -89,4 +89,13 @@
     <string name="d_translation_unavailable">Traduction indisponible</string>
     <string name="d_what_the_translate_button_translates_into">La langue vers laquelle le bouton Traduire convertit les paroles</string>
     <string name="d_off">Désactivé</string>
+    <string name="d_sort_sample_rate">Fréquence</string>
+    <string name="d_sort_sample_rate_highest">Fréquence (plus élevée)</string>
+    <string name="d_sort_sample_rate_lowest">Fréquence (plus basse)</string>
+    <string name="d_local_tab_hi_res">Hi-Res</string>
+    <string name="d_local_filter_hi_res_only">Hi-Res uniquement</string>
+    <string name="d_no_hi_res_tracks">Aucun titre Hi-Res ici</string>
+    <string name="d_no_hi_res_tracks_hint">Les fichiers sans perte au-dessus de la qualité CD apparaîtront ici.</string>
+    <string name="d_expand_group">Développer</string>
+    <string name="d_collapse_group">Réduire</string>
 </resources>

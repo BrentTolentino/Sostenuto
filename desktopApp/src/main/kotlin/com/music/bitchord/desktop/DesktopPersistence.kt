@@ -2,6 +2,7 @@ package com.music.bitchord.desktop
 
 import com.music.bitchord.data.innertube.canonicalArtistBrowseId
 import com.music.bitchord.data.lyrics.LyricsSource
+import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -85,7 +86,10 @@ class DesktopPersistence {
 
     fun playlists(): List<DesktopPlaylist> = readLines(KEY_PLAYLISTS).mapNotNull(::decodePlaylist)
 
-    fun savePlaylists(playlists: List<DesktopPlaylist>) = writeLines(KEY_PLAYLISTS, playlists.map(DesktopPlaylist::toPreferenceLine))
+    fun savePlaylists(playlists: List<DesktopPlaylist>) = writeLines(
+        KEY_PLAYLISTS,
+        playlists.map { playlist -> playlist.toPreferenceLine(::encodeSong) },
+    )
 
     fun boolean(key: String, default: Boolean): Boolean = preferences.getBoolean(key, default)
 
@@ -239,7 +243,7 @@ class DesktopPersistence {
     private fun writeLines(key: String, lines: List<String>) =
         DesktopPreferenceChunks.write(preferences, key, lines.joinToString("\n"))
 
-    private fun encodeSong(song: Song): String = listOf(
+    internal fun encodeSong(song: Song): String = listOf(
         song.videoId,
         song.title,
         song.artist,
@@ -258,6 +262,12 @@ class DesktopPersistence {
         song.localDateModifiedSeconds?.toString().orEmpty(),
         song.sourceQuality.orEmpty(),
         song.isExplicit?.toString().orEmpty(),
+        song.sourceHiRes.toString(),
+        song.localSampleRateHz?.toString().orEmpty(),
+        song.localBitsPerSample?.toString().orEmpty(),
+        song.localChannels?.toString().orEmpty(),
+        song.localFormat.orEmpty(),
+        song.localFileSizeBytes?.toString().orEmpty(),
     ).joinToString(DELIMITER, transform = ::encode)
 
     internal fun decodeSong(value: String): Song? {
@@ -278,15 +288,25 @@ class DesktopPersistence {
             isVideo = isVideo,
             isVideoOrigin = fields.getOrNull(11)?.toBooleanStrictOrNull() ?: isVideo,
             setVideoId = fields.getOrNull(12)?.ifBlank { null },
-            fromAutoplay = fields.getOrNull(13)?.toBooleanStrictOrNull() ?: false,
+            queueTier = if (fields.getOrNull(13)?.toBooleanStrictOrNull() == true) {
+                QueueTier.AUTOPLAY
+            } else {
+                QueueTier.CONTEXT
+            },
             localDateAddedSeconds = fields.getOrNull(14)?.toLongOrNull(),
             localDateModifiedSeconds = fields.getOrNull(15)?.toLongOrNull(),
             sourceQuality = fields.getOrNull(16)?.ifBlank { null },
             isExplicit = fields.getOrNull(17)?.toBooleanStrictOrNull(),
+            sourceHiRes = fields.getOrNull(18)?.toBooleanStrictOrNull() ?: false,
+            localSampleRateHz = fields.getOrNull(19)?.toIntOrNull(),
+            localBitsPerSample = fields.getOrNull(20)?.toIntOrNull(),
+            localChannels = fields.getOrNull(21)?.toIntOrNull(),
+            localFormat = fields.getOrNull(22)?.ifBlank { null },
+            localFileSizeBytes = fields.getOrNull(23)?.toLongOrNull(),
         )
     }
 
-    private fun decodePlaylist(value: String): DesktopPlaylist? {
+    internal fun decodePlaylist(value: String): DesktopPlaylist? {
         val fields = value.split(PLAYLIST_DELIMITER)
         if (fields.size < 3) return null
         val id = decode(fields[0]).ifBlank { return null }
@@ -328,31 +348,8 @@ data class DesktopPlaylist(
     val songs: List<Song> = emptyList(),
 )
 
-private fun DesktopPlaylist.toPreferenceLine(): String = listOf(
+internal fun DesktopPlaylist.toPreferenceLine(encodeSong: (Song) -> String): String = listOf(
     Base64.getUrlEncoder().withoutPadding().encodeToString(id.toByteArray(StandardCharsets.UTF_8)),
     Base64.getUrlEncoder().withoutPadding().encodeToString(title.toByteArray(StandardCharsets.UTF_8)),
-    songs.joinToString(";") { song ->
-        listOf(
-            song.videoId,
-            song.title,
-            song.artist,
-            song.thumbnailUrl.orEmpty(),
-            song.durationText.orEmpty(),
-            song.artistId?.let(::canonicalArtistBrowseId).orEmpty(),
-            song.albumId.orEmpty(),
-            song.albumName.orEmpty(),
-            song.localUri.orEmpty(),
-            song.localPath.orEmpty(),
-            song.isVideo.toString(),
-            song.isVideoOrigin.toString(),
-            song.setVideoId.orEmpty(),
-            song.fromAutoplay.toString(),
-            song.localDateAddedSeconds?.toString().orEmpty(),
-            song.localDateModifiedSeconds?.toString().orEmpty(),
-            song.sourceQuality.orEmpty(),
-            song.isExplicit?.toString().orEmpty(),
-        ).joinToString("|", transform = { field ->
-            Base64.getUrlEncoder().withoutPadding().encodeToString(field.toByteArray(StandardCharsets.UTF_8))
-        })
-    },
+    songs.joinToString(";", transform = encodeSong),
 ).joinToString("#")

@@ -125,6 +125,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -267,6 +268,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.LinkAnnotation
@@ -2525,7 +2527,12 @@ fun BitChordDesktopApp() {
     /** Settings in place of the page — from the sidebar, the account switcher or the tray. */
     fun openSettings() {
         overlays.nowPlaying = false
-        if (overlays.settingsPage == null) settingsSession++
+        if (overlays.settingsPage == null) {
+            settingsSession++
+            // Every tray starts folded each time Settings opens; trays opened while it is open
+            // stay open, including while stepping into and back out of one of its sub-pages.
+            SettingsGroupsExpanded.clear()
+        }
         overlays.settingsPage = DesktopSettingsPage.MAIN
     }
 
@@ -2802,11 +2809,26 @@ fun BitChordDesktopApp() {
         // A download record is a claim about a folder this app does not own, so it can outlive the
         // file it names. Checked once at startup rather than trusted: a stale entry showed the
         // track as downloaded, refused to fetch it again, and then would not play.
-        val onDisk = withContext(Dispatchers.IO) { DesktopDownloadManager.verified(downloads) }
-        if (onDisk.size != downloads.size) {
-            DesktopTrackLog.log(
-                "downloads: ${downloads.size - onDisk.size} recorded file(s) are gone; forgetting them",
-            )
+        val onDisk = withContext(Dispatchers.IO) {
+            DesktopDownloadManager.verified(downloads).map { song ->
+                // Records saved before local quality metadata was kept have no file size yet:
+                // read their headers once so the quality sort and Hi-Res views cover them too.
+                if (song.localFileSizeBytes != null) {
+                    song
+                } else {
+                    DesktopDownloadManager.savedFile(song)
+                        ?.let { file -> DesktopLocalMusic.inspectQuality(file).applyTo(song) }
+                        ?: song
+                }
+            }
+        }
+        if (onDisk != downloads) {
+            val removed = (downloads.size - onDisk.size).coerceAtLeast(0)
+            if (removed > 0) {
+                DesktopTrackLog.log(
+                    "downloads: $removed recorded file(s) are gone; forgetting them",
+                )
+            }
             downloads = onDisk
             persistence.saveDownloads(onDisk)
         }
@@ -6564,12 +6586,64 @@ private fun DesktopDownloadsPage(
 }
 
 /** The sections of the local library; Liked only appears where the host keeps local likes. */
-private enum class DesktopLocalTab(val label: String) {
+private enum class DesktopLocalTab(val label: String, val labelKey: String? = null) {
     SONGS("Songs"),
     LIKED("Liked"),
+    HI_RES("Hi-Res", "d_local_tab_hi_res"),
     ARTISTS("Artists"),
     ALBUMS("Albums"),
     FOLDERS("Folders"),
+}
+
+/** A monochrome pill that limits the current tab to Hi-Res files. */
+@Composable
+private fun DesktopHiResOnlyToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
+    val shape = RoundedCornerShape(50)
+    val content = if (checked) Color.Black else DesktopAccent
+    Row(
+        modifier
+            .heightIn(min = 36.dp)
+            .then(
+                when {
+                    checked -> Modifier.clip(shape).background(DesktopAccent)
+                    liquidGlass -> Modifier.desktopLiquidGlass(shape, Color(0xFF1C1C1F).copy(alpha = 0.78f))
+                    else -> Modifier
+                        .clip(shape)
+                        .background(DesktopSurfaceRaised)
+                        .border(1.dp, DesktopSecondary.copy(alpha = 0.35f), shape)
+                },
+            )
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = content, modifier = Modifier.size(15.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            DesktopStrings["d_local_filter_hi_res_only", "Hi-Res only"],
+            style = MaterialTheme.typography.labelMedium,
+            color = content,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 128.dp),
+        )
+    }
+}
+
+/** The empty state for a Local Music view that has no Hi-Res tracks to show. */
+@Composable
+private fun DesktopNoHiResEmptyPage() {
+    DesktopEmptyPage(
+        Icons.Rounded.HighQuality,
+        DesktopStrings["d_no_hi_res_tracks", "No Hi-Res tracks here"],
+        DesktopStrings["d_no_hi_res_tracks_hint", "Lossless files above CD quality will appear here."],
+    )
 }
 
 @Composable
@@ -6598,6 +6672,7 @@ private fun DesktopLocalMusicPage(
     }
     var selectedTab by remember(persistenceKey) { mutableStateOf(DesktopLocalTab.SONGS) }
     var searchQuery by remember(persistenceKey) { mutableStateOf("") }
+    var hiResOnly by remember(persistenceKey) { mutableStateOf(false) }
     var view by remember(persistenceKey) {
         mutableStateOf(
             if (persistence.string("${persistenceKey}_view", "LIST") == "GRID") {
@@ -6615,29 +6690,39 @@ private fun DesktopLocalMusicPage(
         )
     }
     var drillDown by remember(persistenceKey) { mutableStateOf<Pair<String, List<Song>>?>(null) }
-    val filteredSongs = remember(songs, sort, searchQuery) {
+    val searchedSongs = remember(songs, sort, searchQuery) {
         songs.sortedForDesktopLibrary(sort).filter { song ->
             // The path too, so a folder or file name finds its songs.
             searchQuery.isBlank() || song.title.contains(searchQuery, true) || song.artist.contains(searchQuery, true) ||
                 song.albumName.orEmpty().contains(searchQuery, true) || song.localPath.orEmpty().contains(searchQuery, true)
         }
     }
-    val folders = remember(filteredSongs) {
-        filteredSongs.filter { it.localFolder() != null }
-            .groupBy { folderDisplayName(it.localFolder()!!) }
-            .entries.sortedBy { it.key.lowercase() }
+    val hiResSongs = remember(searchedSongs) { searchedSongs.filter { it.sourceHiRes } }
+    val filteredSongs = remember(searchedSongs, hiResOnly) {
+        if (hiResOnly) searchedSongs.filter { it.sourceHiRes } else searchedSongs
     }
-    val likedSongs = remember(filteredSongs, likedIds) {
-        if (likedIds == null) emptyList() else filteredSongs.filter { it.videoId in likedIds }
+    val folders = remember(filteredSongs, sort) {
+        sortLibraryGroups(
+            filteredSongs.filter { it.localFolder() != null }
+                .groupBy { folderDisplayName(it.localFolder()!!) },
+            sort,
+        )
+    }
+    val likedSongsAll = remember(searchedSongs, likedIds) {
+        if (likedIds == null) emptyList() else searchedSongs.filter { it.videoId in likedIds }
+    }
+    val likedSongs = remember(likedSongsAll, hiResOnly) {
+        if (hiResOnly) likedSongsAll.filter { it.sourceHiRes } else likedSongsAll
     }
     var sortMenu by remember { mutableStateOf(false) }
-    val artists = remember(filteredSongs) {
-        filteredSongs.groupBy { it.artist.ifBlank { "On This Computer" } }
-            .entries.sortedBy { it.key.lowercase() }
+    val artists = remember(filteredSongs, sort) {
+        sortLibraryGroups(filteredSongs.groupBy { it.artist.ifBlank { "On This Computer" } }, sort)
     }
-    val albums = remember(filteredSongs) {
-        filteredSongs.groupBy { it.albumName?.takeIf(String::isNotBlank) ?: "Unknown Album" }
-            .entries.sortedBy { it.key.lowercase() }
+    val albums = remember(filteredSongs, sort) {
+        sortLibraryGroups(
+            filteredSongs.groupBy { it.albumName?.takeIf(String::isNotBlank) ?: "Unknown Album" },
+            sort,
+        )
     }
     DesktopPageScaffold(contentPadding) {
         Column(
@@ -6702,16 +6787,37 @@ private fun DesktopLocalMusicPage(
             }
             scan?.let { DesktopLocalScanBar(it) }
             Spacer(Modifier.height(10.dp))
-            ScrollableTabRow(
-                selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
-                containerColor = Color.Transparent,
-                edgePadding = 0.dp,
-            ) {
-                tabs.forEach { tab ->
-                    Tab(
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab; drillDown = null },
-                        text = { Text(tab.label, maxLines = 1, softWrap = false) },
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ScrollableTabRow(
+                    selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
+                    containerColor = Color.Transparent,
+                    edgePadding = 0.dp,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    tabs.forEach { tab ->
+                        Tab(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab; drillDown = null },
+                            text = {
+                                Text(
+                                    tab.labelKey?.let { DesktopStrings[it, tab.label] } ?: tab.label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                        )
+                    }
+                }
+                if (selectedTab != DesktopLocalTab.HI_RES) {
+                    DesktopHiResOnlyToggle(
+                        checked = hiResOnly,
+                        onCheckedChange = {
+                            hiResOnly = it
+                            // A group opened before the filter may hold no Hi-Res track; don't
+                            // leave its now-stale unfiltered contents on screen.
+                            if (it) drillDown = null
+                        },
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
@@ -6730,20 +6836,25 @@ private fun DesktopLocalMusicPage(
                     onToggleLike = onToggleLike,
                 )
             } else when (selectedTab) {
-                DesktopLocalTab.SONGS -> DesktopLibrarySongContent(
-                    filteredSongs, view, { onSongClick(filteredSongs, it) }, menu,
-                    likedIds = likedIds.orEmpty(),
-                    onToggleLike = onToggleLike,
-                )
+                DesktopLocalTab.SONGS -> if (hiResOnly && filteredSongs.isEmpty() && searchQuery.isBlank()) {
+                    DesktopNoHiResEmptyPage()
+                } else {
+                    DesktopLibrarySongContent(
+                        filteredSongs, view, { onSongClick(filteredSongs, it) }, menu,
+                        likedIds = likedIds.orEmpty(),
+                        onToggleLike = onToggleLike,
+                    )
+                }
                 DesktopLocalTab.LIKED -> if (likedSongs.isEmpty()) {
-                    if (searchQuery.isBlank()) {
-                        DesktopEmptyPage(
+                    when {
+                        searchQuery.isNotBlank() ->
+                            DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
+                        likedSongsAll.isEmpty() -> DesktopEmptyPage(
                             BitChordIcons.Heart,
                             "No liked songs",
                             "Tap the heart on a local song to add it here.",
                         )
-                    } else {
-                        DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
+                        else -> DesktopNoHiResEmptyPage()
                     }
                 } else {
                     DesktopLibrarySongContent(
@@ -6752,10 +6863,35 @@ private fun DesktopLocalMusicPage(
                         onToggleLike = onToggleLike,
                     )
                 }
-                DesktopLocalTab.ARTISTS -> DesktopLibraryGroupingContent(artists, view, onGroupClick = { drillDown = it })
-                DesktopLocalTab.ALBUMS -> DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
+                DesktopLocalTab.HI_RES -> if (hiResSongs.isEmpty()) {
+                    if (searchQuery.isBlank()) {
+                        DesktopNoHiResEmptyPage()
+                    } else {
+                        DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
+                    }
+                } else {
+                    DesktopLibrarySongContent(
+                        hiResSongs, view, { onSongClick(hiResSongs, it) }, menu,
+                        likedIds = likedIds.orEmpty(),
+                        onToggleLike = onToggleLike,
+                    )
+                }
+                DesktopLocalTab.ARTISTS -> if (hiResOnly && artists.isEmpty() && searchQuery.isBlank()) {
+                    DesktopNoHiResEmptyPage()
+                } else {
+                    DesktopLibraryGroupingContent(artists, view, onGroupClick = { drillDown = it })
+                }
+                DesktopLocalTab.ALBUMS -> if (hiResOnly && albums.isEmpty() && searchQuery.isBlank()) {
+                    DesktopNoHiResEmptyPage()
+                } else {
+                    DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
+                }
                 // Each folder that holds music, opened to just its songs: the one place to pick a folder.
-                DesktopLocalTab.FOLDERS -> DesktopLibraryGroupingContent(folders, view, onGroupClick = { drillDown = it })
+                DesktopLocalTab.FOLDERS -> if (hiResOnly && folders.isEmpty() && searchQuery.isBlank()) {
+                    DesktopNoHiResEmptyPage()
+                } else {
+                    DesktopLibraryGroupingContent(folders, view, onGroupClick = { drillDown = it })
+                }
             }
         }
     }
@@ -6851,6 +6987,8 @@ private fun DesktopLibrarySort.label(): String = when (this) {
     DesktopLibrarySort.ALBUM_ASC -> "Album"
     DesktopLibrarySort.FILENAME_ASC -> "File name"
     DesktopLibrarySort.FOLDER_ASC -> "Folder"
+    DesktopLibrarySort.SAMPLE_RATE_DESC, DesktopLibrarySort.SAMPLE_RATE_ASC ->
+        DesktopStrings["d_sort_sample_rate", "Sample rate"]
 }
 
 /** The sort menu's longer wording. */
@@ -6865,6 +7003,10 @@ private fun DesktopLibrarySort.menuLabel(): String = when (this) {
     DesktopLibrarySort.TRACK_NUMBER -> "Track number"
     DesktopLibrarySort.FILENAME_ASC -> "File name"
     DesktopLibrarySort.FOLDER_ASC -> "Folder"
+    DesktopLibrarySort.SAMPLE_RATE_DESC ->
+        DesktopStrings["d_sort_sample_rate_highest", "Sample rate (highest)"]
+    DesktopLibrarySort.SAMPLE_RATE_ASC ->
+        DesktopStrings["d_sort_sample_rate_lowest", "Sample rate (lowest)"]
 }
 
 /** Grid tiles are 150dp; 320px keeps them crisp at 2x desktop scaling without holding full covers. */
@@ -9147,7 +9289,7 @@ private fun SettingsGroup(
     // The gap belongs to the group, not to the list: as list spacing, every filtered-out group
     // still left its 18dp behind and the surviving ones sat under a band of empty space.
     // A search opens every group, so the rows can say whether they matched.
-    val collapsed = query.isBlank() && title in SettingsGroupsCollapsed
+    val collapsed = settingsGroupCollapsed(query, title, SettingsGroupsExpanded)
     val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
     val turn by animateFloatAsState(if (collapsed) -90f else 0f, tween(if (reduceMotion) 0 else 260, easing = PopInEasing), label = "groupChevron")
     Column(
@@ -9166,7 +9308,7 @@ private fun SettingsGroup(
                 Modifier
                     .fillMaxWidth()
                     .clickable(enabled = query.isBlank()) {
-                        if (title in SettingsGroupsCollapsed) SettingsGroupsCollapsed.remove(title) else SettingsGroupsCollapsed.add(title)
+                        if (title in SettingsGroupsExpanded) SettingsGroupsExpanded.remove(title) else SettingsGroupsExpanded.add(title)
                     }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -9188,7 +9330,11 @@ private fun SettingsGroup(
                 )
                 Icon(
                     Icons.Rounded.ExpandMore,
-                    contentDescription = if (collapsed) "Expand" else "Collapse",
+                    contentDescription = if (collapsed) {
+                        DesktopStrings["d_expand_group", "Expand"]
+                    } else {
+                        DesktopStrings["d_collapse_group", "Collapse"]
+                    },
                     tint = DesktopSecondary,
                     modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = turn },
                 )
@@ -9214,10 +9360,15 @@ private fun SettingsGroup(
 }
 
 /**
- * The settings groups folded shut this session, by title.
+ * The settings groups opened this time Settings is on screen, by title. Everything starts folded,
+ * so a group shows its rows only after it is opened; search opens matching groups on its own.
  * shortcut: not saved between launches; persist it if people ask for their folds to stick.
  */
-private val SettingsGroupsCollapsed = androidx.compose.runtime.mutableStateListOf<String>()
+private val SettingsGroupsExpanded = androidx.compose.runtime.mutableStateListOf<String>()
+
+/** Whether a settings group shows its rows, given the search text and the groups opened so far. */
+internal fun settingsGroupCollapsed(query: String, title: String, expanded: Collection<String>): Boolean =
+    query.isBlank() && title !in expanded
 
 /** What the settings field is filtering on, or blank when it is empty. */
 private val LocalSettingsQuery = compositionLocalOf { "" }
