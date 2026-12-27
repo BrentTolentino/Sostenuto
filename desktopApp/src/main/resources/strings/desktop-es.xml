@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">Frecuencia de muestreo (mayor)</string>
     <string name="d_sort_sample_rate_lowest">Frecuencia de muestreo (menor)</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">Solo Hi-Res</string>
+    <string name="d_local_filter_all">Todos</string>
     <string name="d_no_hi_res_tracks">No hay pistas Hi-Res aquí</string>
     <string name="d_no_hi_res_tracks_hint">Los archivos sin pérdida por encima de la calidad de CD aparecerán aquí.</string>
+    <string name="d_no_lossless_tracks">No hay pistas sin pérdida aquí</string>
+    <string name="d_no_lossless_tracks_hint">Los archivos FLAC, ALAC, WAV y otros sin pérdida aparecerán aquí.</string>
     <string name="d_expand_group">Expandir</string>
     <string name="d_collapse_group">Contraer</string>
 </resources>

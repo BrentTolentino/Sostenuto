@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">सैंपल दर (उच्चतम)</string>
     <string name="d_sort_sample_rate_lowest">सैंपल दर (न्यूनतम)</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">केवल Hi-Res</string>
+    <string name="d_local_filter_all">सभी</string>
     <string name="d_no_hi_res_tracks">यहाँ कोई Hi-Res ट्रैक नहीं है</string>
     <string name="d_no_hi_res_tracks_hint">CD गुणवत्ता से ऊपर की लॉसलेस फ़ाइलें यहाँ दिखाई देंगी।</string>
+    <string name="d_no_lossless_tracks">यहाँ कोई लॉसलेस ट्रैक नहीं है</string>
+    <string name="d_no_lossless_tracks_hint">FLAC, ALAC, WAV और अन्य लॉसलेस फ़ाइलें यहाँ दिखाई देंगी।</string>
     <string name="d_expand_group">विस्तृत करें</string>
     <string name="d_collapse_group">संक्षिप्त करें</string>
 </resources>

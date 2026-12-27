@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">サンプルレート（高い順）</string>
     <string name="d_sort_sample_rate_lowest">サンプルレート（低い順）</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">ハイレゾのみ</string>
+    <string name="d_local_filter_all">すべて</string>
     <string name="d_no_hi_res_tracks">ハイレゾ曲はありません</string>
     <string name="d_no_hi_res_tracks_hint">CD を超える品質のロスレスファイルがここに表示されます。</string>
+    <string name="d_no_lossless_tracks">ロスレス曲はありません</string>
+    <string name="d_no_lossless_tracks_hint">FLAC、ALAC、WAV などのロスレスファイルがここに表示されます。</string>
     <string name="d_expand_group">展開</string>
     <string name="d_collapse_group">折りたたむ</string>
 </resources>

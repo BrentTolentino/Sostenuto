@@ -125,6 +125,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2527,12 +2529,11 @@ fun BitChordDesktopApp() {
     /** Settings in place of the page — from the sidebar, the account switcher or the tray. */
     fun openSettings() {
         overlays.nowPlaying = false
-        if (overlays.settingsPage == null) {
-            settingsSession++
-            // Every tray starts folded each time Settings opens; trays opened while it is open
-            // stay open, including while stepping into and back out of one of its sub-pages.
-            SettingsGroupsExpanded.clear()
-        }
+        settingsSession++
+        // Every tray starts folded each time Settings opens, even when the Settings row is clicked
+        // again while Settings is already open. Trays opened while it is open stay open while
+        // stepping into and back out of one of its sub-pages, which do not call this.
+        SettingsGroupsExpanded.clear()
         overlays.settingsPage = DesktopSettingsPage.MAIN
     }
 
@@ -3623,9 +3624,13 @@ fun BitChordDesktopApp() {
                     DesktopSidebar(
                         destination = destination,
                         settingsOpen = overlays.settingsPage != null,
+                        subPageOpen = overlays.settingsPage != null || overlays.replay ||
+                            openedArtist != null || openedCollection != null,
                         accountPlaylists = sidebarAccountPlaylists,
                         localPlaylists = playlists,
-                        openedCollectionId = openedCollection?.browseId,
+                        openedCollectionId = openedCollection?.browseId?.takeIf {
+                            overlays.settingsPage == null && !overlays.replay && openedArtist == null
+                        },
                         query = query,
                         onQueryChange = { text ->
                             editQuery(text)
@@ -5133,6 +5138,8 @@ internal fun DesktopToolbarButton(
 private fun DesktopSidebar(
     destination: DesktopDestination,
     settingsOpen: Boolean,
+    /** A detail page (collection, artist, Replay or Settings) is drawn instead of the destination. */
+    subPageOpen: Boolean,
     accountPlaylists: List<ShelfItem>,
     localPlaylists: List<DesktopPlaylist>,
     openedCollectionId: String?,
@@ -5282,6 +5289,7 @@ private fun DesktopSidebar(
                             SidebarDestinationList(
                                 destination = destination,
                                 settingsOpen = settingsOpen,
+                                subPageOpen = subPageOpen,
                                 accountPlaylists = accountPlaylists,
                                 localPlaylists = localPlaylists,
                                 openedCollectionId = openedCollectionId,
@@ -5326,6 +5334,7 @@ private fun DesktopSidebar(
                             SidebarDestinationList(
                                 destination = destination,
                                 settingsOpen = settingsOpen,
+                                subPageOpen = subPageOpen,
                                 accountPlaylists = accountPlaylists,
                                 localPlaylists = localPlaylists,
                                 openedCollectionId = openedCollectionId,
@@ -5438,6 +5447,7 @@ private fun SidebarExpandedHeader(
 private fun SidebarDestinationList(
     destination: DesktopDestination,
     settingsOpen: Boolean,
+    subPageOpen: Boolean,
     accountPlaylists: List<ShelfItem>,
     localPlaylists: List<DesktopPlaylist>,
     openedCollectionId: String?,
@@ -5454,6 +5464,8 @@ private fun SidebarDestinationList(
     val queued by DesktopDownloadQueue.active.collectAsState()
     val visibleAccount = accountPlaylists.filterNot { "account:${it.browseId}" in hiddenSidebar }
     val visibleLocal = localPlaylists.filterNot { "local:${it.id}" in hiddenSidebar }
+    // One row at most is lit: Settings and detail pages stand in for the destination underneath.
+    val destinationSelected = !subPageOpen
     Column(modifier) {
         // One scroll region for destinations and playlists, so a short window scrolls the
         // navigation instead of squashing the pinned bottom rows (restore, Settings).
@@ -5464,19 +5476,19 @@ private fun SidebarDestinationList(
         ) {
             item(key = "destinations") {
                 Column {
-                    DesktopSidebarItem(BitChordIcons.Home, DesktopStrings["home", "Home"], destination == DesktopDestination.LISTEN_NOW, collapsed = collapsed, railCenter = railCenter) {
+                    DesktopSidebarItem(BitChordIcons.Home, DesktopStrings["home", "Home"], destinationSelected && destination == DesktopDestination.LISTEN_NOW, collapsed = collapsed, railCenter = railCenter) {
                         onDestinationSelected(DesktopDestination.LISTEN_NOW)
                     }
-                    DesktopSidebarItem(BitChordIcons.Explore, "Explore", destination == DesktopDestination.EXPLORE, collapsed = collapsed, railCenter = railCenter) {
+                    DesktopSidebarItem(BitChordIcons.Explore, "Explore", destinationSelected && destination == DesktopDestination.EXPLORE, collapsed = collapsed, railCenter = railCenter) {
                         onDestinationSelected(DesktopDestination.EXPLORE)
                     }
-                    DesktopSidebarItem(Icons.Rounded.Radio, "Radio", destination == DesktopDestination.RADIO, collapsed = collapsed, railCenter = railCenter) {
+                    DesktopSidebarItem(Icons.Rounded.Radio, "Radio", destinationSelected && destination == DesktopDestination.RADIO, collapsed = collapsed, railCenter = railCenter) {
                         onDestinationSelected(DesktopDestination.RADIO)
                     }
-                    DesktopSidebarItem(BitChordIcons.Library, "Library", destination == DesktopDestination.LIBRARY, collapsed = collapsed, railCenter = railCenter) {
+                    DesktopSidebarItem(BitChordIcons.Library, "Library", destinationSelected && destination == DesktopDestination.LIBRARY, collapsed = collapsed, railCenter = railCenter) {
                         onDestinationSelected(DesktopDestination.LIBRARY)
                     }
-                    DesktopSidebarItem(BitChordIcons.Search, "Search", destination == DesktopDestination.SEARCH, collapsed = collapsed, railCenter = railCenter) {
+                    DesktopSidebarItem(BitChordIcons.Search, "Search", destinationSelected && destination == DesktopDestination.SEARCH, collapsed = collapsed, railCenter = railCenter) {
                         onDestinationSelected(DesktopDestination.SEARCH)
                     }
                     Spacer(Modifier.height(6.dp))
@@ -5486,7 +5498,7 @@ private fun SidebarDestinationList(
                         DesktopSidebarItem(
                             BitChordIcons.Clock,
                             "History",
-                            destination == DesktopDestination.HISTORY,
+                            destinationSelected && destination == DesktopDestination.HISTORY,
                             onHide = { DesktopSidebarVisibility.hide(HISTORY_KEY, "History") },
                             collapsed = collapsed,
                             railCenter = railCenter,
@@ -5497,7 +5509,7 @@ private fun SidebarDestinationList(
                         DesktopSidebarItem(
                             BitChordIcons.Download,
                             if (queued.isEmpty()) "Downloads" else "Downloads · ${queued.size}",
-                            destination == DesktopDestination.DOWNLOADS,
+                            destinationSelected && destination == DesktopDestination.DOWNLOADS,
                             onHide = { DesktopSidebarVisibility.hide(DOWNLOADS_KEY, "Downloads") },
                             collapsed = collapsed,
                             railCenter = railCenter,
@@ -5508,7 +5520,7 @@ private fun SidebarDestinationList(
                         DesktopSidebarItem(
                             BitChordIcons.Library,
                             "Local Music",
-                            destination == DesktopDestination.LOCAL_MUSIC,
+                            destinationSelected && destination == DesktopDestination.LOCAL_MUSIC,
                             onHide = { DesktopSidebarVisibility.hide(LOCAL_MUSIC_KEY, "Local Music") },
                             collapsed = collapsed,
                             railCenter = railCenter,
@@ -6595,54 +6607,110 @@ private enum class DesktopLocalTab(val label: String, val labelKey: String? = nu
     FOLDERS("Folders"),
 }
 
-/** A monochrome pill that limits the current tab to Hi-Res files. */
+/** A compact monochrome segmented control limiting the current tab to lossless or Hi-Res files. */
 @Composable
-private fun DesktopHiResOnlyToggle(
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+private fun DesktopQualityFilterControl(
+    selected: DesktopQualityFilter,
+    onSelected: (DesktopQualityFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val liquidGlass by DesktopAppearanceSettings.liquidGlass.collectAsState()
     val shape = RoundedCornerShape(50)
-    val content = if (checked) Color.Black else DesktopAccent
     Row(
         modifier
             .heightIn(min = 36.dp)
             .then(
-                when {
-                    checked -> Modifier.clip(shape).background(DesktopAccent)
-                    liquidGlass -> Modifier.desktopLiquidGlass(shape, Color(0xFF1C1C1F).copy(alpha = 0.78f))
-                    else -> Modifier
+                if (liquidGlass) {
+                    Modifier.desktopLiquidGlass(shape, Color(0xFF1C1C1F).copy(alpha = 0.78f))
+                } else {
+                    Modifier
                         .clip(shape)
                         .background(DesktopSurfaceRaised)
-                        .border(1.dp, DesktopSecondary.copy(alpha = 0.35f), shape)
+                        .border(1.dp, DesktopSecondary.copy(alpha = 0.30f), shape)
                 },
             )
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(2.dp)
+            .selectableGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Rounded.HighQuality, contentDescription = null, tint = content, modifier = Modifier.size(15.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(
-            DesktopStrings["d_local_filter_hi_res_only", "Hi-Res only"],
-            style = MaterialTheme.typography.labelMedium,
-            color = content,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 128.dp),
-        )
+        DesktopQualityFilter.entries.forEach { option ->
+            val active = option == selected
+            Row(
+                Modifier
+                    .widthIn(min = 36.dp)
+                    .heightIn(min = 36.dp)
+                    .clip(shape)
+                    .then(if (active) Modifier.background(DesktopAccent) else Modifier)
+                    .selectable(selected = active, role = Role.RadioButton) { onSelected(option) }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = when (option) {
+                        DesktopQualityFilter.ALL -> DesktopStrings["d_local_filter_all", "All"]
+                        DesktopQualityFilter.LOSSLESS -> DesktopStrings["lossless", "Lossless"]
+                        DesktopQualityFilter.HI_RES -> DesktopStrings["d_local_tab_hi_res", "Hi-Res"]
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (active) Color.Black else DesktopAccent,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 96.dp),
+                )
+            }
+        }
     }
 }
 
-/** The empty state for a Local Music view that has no Hi-Res tracks to show. */
+/** The local library's scrolling tabs, shared by the wide and stacked header layouts. */
 @Composable
-private fun DesktopNoHiResEmptyPage() {
+private fun DesktopLocalTabs(
+    tabs: List<DesktopLocalTab>,
+    selectedTab: DesktopLocalTab,
+    onSelected: (DesktopLocalTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ScrollableTabRow(
+        selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
+        containerColor = Color.Transparent,
+        edgePadding = 0.dp,
+        modifier = modifier,
+    ) {
+        tabs.forEach { tab ->
+            Tab(
+                selected = selectedTab == tab,
+                onClick = { onSelected(tab) },
+                text = {
+                    Text(
+                        tab.labelKey?.let { DesktopStrings[it, tab.label] } ?: tab.label,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+    }
+}
+
+/** The empty state for a Local Music view whose quality filter leaves no tracks to show. */
+@Composable
+private fun DesktopQualityEmptyPage(filter: DesktopQualityFilter) {
+    val lossless = filter == DesktopQualityFilter.LOSSLESS
     DesktopEmptyPage(
         Icons.Rounded.HighQuality,
-        DesktopStrings["d_no_hi_res_tracks", "No Hi-Res tracks here"],
-        DesktopStrings["d_no_hi_res_tracks_hint", "Lossless files above CD quality will appear here."],
+        if (lossless) {
+            DesktopStrings["d_no_lossless_tracks", "No lossless tracks here"]
+        } else {
+            DesktopStrings["d_no_hi_res_tracks", "No Hi-Res tracks here"]
+        },
+        if (lossless) {
+            DesktopStrings["d_no_lossless_tracks_hint", "FLAC, ALAC, WAV and other lossless files will appear here."]
+        } else {
+            DesktopStrings["d_no_hi_res_tracks_hint", "Lossless files above CD quality will appear here."]
+        },
     )
 }
 
@@ -6672,7 +6740,7 @@ private fun DesktopLocalMusicPage(
     }
     var selectedTab by remember(persistenceKey) { mutableStateOf(DesktopLocalTab.SONGS) }
     var searchQuery by remember(persistenceKey) { mutableStateOf("") }
-    var hiResOnly by remember(persistenceKey) { mutableStateOf(false) }
+    var qualityFilter by remember(persistenceKey) { mutableStateOf(DesktopQualityFilter.ALL) }
     var view by remember(persistenceKey) {
         mutableStateOf(
             if (persistence.string("${persistenceKey}_view", "LIST") == "GRID") {
@@ -6698,8 +6766,8 @@ private fun DesktopLocalMusicPage(
         }
     }
     val hiResSongs = remember(searchedSongs) { searchedSongs.filter { it.sourceHiRes } }
-    val filteredSongs = remember(searchedSongs, hiResOnly) {
-        if (hiResOnly) searchedSongs.filter { it.sourceHiRes } else searchedSongs
+    val filteredSongs = remember(searchedSongs, qualityFilter) {
+        searchedSongs.filter { it.matchesQualityFilter(qualityFilter) }
     }
     val folders = remember(filteredSongs, sort) {
         sortLibraryGroups(
@@ -6711,8 +6779,8 @@ private fun DesktopLocalMusicPage(
     val likedSongsAll = remember(searchedSongs, likedIds) {
         if (likedIds == null) emptyList() else searchedSongs.filter { it.videoId in likedIds }
     }
-    val likedSongs = remember(likedSongsAll, hiResOnly) {
-        if (hiResOnly) likedSongsAll.filter { it.sourceHiRes } else likedSongsAll
+    val likedSongs = remember(likedSongsAll, qualityFilter) {
+        likedSongsAll.filter { it.matchesQualityFilter(qualityFilter) }
     }
     var sortMenu by remember { mutableStateOf(false) }
     val artists = remember(filteredSongs, sort) {
@@ -6787,38 +6855,40 @@ private fun DesktopLocalMusicPage(
             }
             scan?.let { DesktopLocalScanBar(it) }
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ScrollableTabRow(
-                    selectedTabIndex = tabs.indexOf(selectedTab).coerceAtLeast(0),
-                    containerColor = Color.Transparent,
-                    edgePadding = 0.dp,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    tabs.forEach { tab ->
-                        Tab(
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab; drillDown = null },
-                            text = {
-                                Text(
-                                    tab.labelKey?.let { DesktopStrings[it, tab.label] } ?: tab.label,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                        )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val stackFilter = maxWidth < 640.dp
+                val showFilter = selectedTab != DesktopLocalTab.HI_RES
+                val selectTab: (DesktopLocalTab) -> Unit = { selectedTab = it; drillDown = null }
+                val selectFilter: (DesktopQualityFilter) -> Unit = {
+                    if (qualityFilter != it) {
+                        qualityFilter = it
+                        // A group opened before the filter may hold no matching track; don't leave
+                        // its now-stale unfiltered contents on screen.
+                        drillDown = null
                     }
                 }
-                if (selectedTab != DesktopLocalTab.HI_RES) {
-                    DesktopHiResOnlyToggle(
-                        checked = hiResOnly,
-                        onCheckedChange = {
-                            hiResOnly = it
-                            // A group opened before the filter may hold no Hi-Res track; don't
-                            // leave its now-stale unfiltered contents on screen.
-                            if (it) drillDown = null
-                        },
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
+                if (stackFilter) {
+                    Column(Modifier.fillMaxWidth()) {
+                        DesktopLocalTabs(tabs, selectedTab, selectTab, Modifier.fillMaxWidth())
+                        // Reserved even on Hi-Res, where the filter is hidden, so the list stays put.
+                        Box(
+                            Modifier.fillMaxWidth().padding(top = 6.dp).height(40.dp),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            if (showFilter) DesktopQualityFilterControl(qualityFilter, selectFilter)
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        DesktopLocalTabs(tabs, selectedTab, selectTab, Modifier.weight(1f))
+                        if (showFilter) {
+                            DesktopQualityFilterControl(
+                                qualityFilter,
+                                selectFilter,
+                                Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -6836,8 +6906,8 @@ private fun DesktopLocalMusicPage(
                     onToggleLike = onToggleLike,
                 )
             } else when (selectedTab) {
-                DesktopLocalTab.SONGS -> if (hiResOnly && filteredSongs.isEmpty() && searchQuery.isBlank()) {
-                    DesktopNoHiResEmptyPage()
+                DesktopLocalTab.SONGS -> if (qualityFilter != DesktopQualityFilter.ALL && filteredSongs.isEmpty() && searchQuery.isBlank()) {
+                    DesktopQualityEmptyPage(qualityFilter)
                 } else {
                     DesktopLibrarySongContent(
                         filteredSongs, view, { onSongClick(filteredSongs, it) }, menu,
@@ -6854,7 +6924,7 @@ private fun DesktopLocalMusicPage(
                             "No liked songs",
                             "Tap the heart on a local song to add it here.",
                         )
-                        else -> DesktopNoHiResEmptyPage()
+                        else -> DesktopQualityEmptyPage(qualityFilter)
                     }
                 } else {
                     DesktopLibrarySongContent(
@@ -6865,7 +6935,7 @@ private fun DesktopLocalMusicPage(
                 }
                 DesktopLocalTab.HI_RES -> if (hiResSongs.isEmpty()) {
                     if (searchQuery.isBlank()) {
-                        DesktopNoHiResEmptyPage()
+                        DesktopQualityEmptyPage(DesktopQualityFilter.HI_RES)
                     } else {
                         DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
                     }
@@ -6876,22 +6946,16 @@ private fun DesktopLocalMusicPage(
                         onToggleLike = onToggleLike,
                     )
                 }
-                DesktopLocalTab.ARTISTS -> if (hiResOnly && artists.isEmpty() && searchQuery.isBlank()) {
-                    DesktopNoHiResEmptyPage()
-                } else {
-                    DesktopLibraryGroupingContent(artists, view, onGroupClick = { drillDown = it })
-                }
-                DesktopLocalTab.ALBUMS -> if (hiResOnly && albums.isEmpty() && searchQuery.isBlank()) {
-                    DesktopNoHiResEmptyPage()
-                } else {
-                    DesktopLibraryGroupingContent(albums, view, onGroupClick = { drillDown = it })
-                }
+                DesktopLocalTab.ARTISTS -> DesktopGroupedLibraryTab(
+                    artists, searchQuery, qualityFilter, view, onGroupClick = { drillDown = it },
+                )
+                DesktopLocalTab.ALBUMS -> DesktopGroupedLibraryTab(
+                    albums, searchQuery, qualityFilter, view, onGroupClick = { drillDown = it },
+                )
                 // Each folder that holds music, opened to just its songs: the one place to pick a folder.
-                DesktopLocalTab.FOLDERS -> if (hiResOnly && folders.isEmpty() && searchQuery.isBlank()) {
-                    DesktopNoHiResEmptyPage()
-                } else {
-                    DesktopLibraryGroupingContent(folders, view, onGroupClick = { drillDown = it })
-                }
+                DesktopLocalTab.FOLDERS -> DesktopGroupedLibraryTab(
+                    folders, searchQuery, qualityFilter, view, onGroupClick = { drillDown = it },
+                )
             }
         }
     }
@@ -7063,6 +7127,24 @@ private fun DesktopLibrarySongContent(
                 )
             }
         }
+    }
+}
+
+/** Artists, Albums and Folders share the same empty messages for search and quality filters. */
+@Composable
+private fun DesktopGroupedLibraryTab(
+    groups: List<Map.Entry<String, List<Song>>>,
+    searchQuery: String,
+    qualityFilter: DesktopQualityFilter,
+    view: DesktopLibraryView,
+    onGroupClick: (Pair<String, List<Song>>) -> Unit,
+) {
+    when {
+        groups.isNotEmpty() -> DesktopLibraryGroupingContent(groups, view, onGroupClick)
+        searchQuery.isNotBlank() ->
+            DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
+        qualityFilter != DesktopQualityFilter.ALL -> DesktopQualityEmptyPage(qualityFilter)
+        else -> DesktopLibraryGroupingContent(groups, view, onGroupClick)
     }
 }
 

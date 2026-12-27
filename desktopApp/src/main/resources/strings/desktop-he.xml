@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">קצב דגימה (הגבוה ביותר)</string>
     <string name="d_sort_sample_rate_lowest">קצב דגימה (הנמוך ביותר)</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">Hi-Res בלבד</string>
+    <string name="d_local_filter_all">הכל</string>
     <string name="d_no_hi_res_tracks">אין כאן רצועות Hi-Res</string>
     <string name="d_no_hi_res_tracks_hint">קבצי Lossless באיכות מעל CD יופיעו כאן.</string>
+    <string name="d_no_lossless_tracks">אין כאן רצועות Lossless</string>
+    <string name="d_no_lossless_tracks_hint">קבצי FLAC, ALAC, WAV וקבצי Lossless אחרים יופיעו כאן.</string>
     <string name="d_expand_group">הרחב</string>
     <string name="d_collapse_group">כווץ</string>
 </resources>

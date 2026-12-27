@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">取樣率（最高）</string>
     <string name="d_sort_sample_rate_lowest">取樣率（最低）</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">僅 Hi-Res</string>
+    <string name="d_local_filter_all">全部</string>
     <string name="d_no_hi_res_tracks">此處沒有 Hi-Res 曲目</string>
     <string name="d_no_hi_res_tracks_hint">高於 CD 音質的無損檔案會顯示在這裡。</string>
+    <string name="d_no_lossless_tracks">此處沒有無損曲目</string>
+    <string name="d_no_lossless_tracks_hint">FLAC、ALAC、WAV 及其他無損檔案會顯示在這裡。</string>
     <string name="d_expand_group">展開</string>
     <string name="d_collapse_group">收起</string>
 </resources>

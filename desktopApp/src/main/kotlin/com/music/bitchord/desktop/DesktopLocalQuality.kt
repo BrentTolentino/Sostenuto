@@ -65,3 +65,22 @@ internal object DesktopLocalQuality {
 internal fun Song.normalizedSampleRateHz(): Int? = localSampleRateHz?.takeIf { it > 0 }
 
 internal fun Song.normalizedBitsPerSample(): Int? = localBitsPerSample?.takeIf { it > 0 }
+
+/** The local library's quality filter: everything, every lossless file (including Hi-Res), or Hi-Res only. */
+internal enum class DesktopQualityFilter { ALL, LOSSLESS, HI_RES }
+
+private val LOSSLESS_QUALITY_LABELS = setOf("LOSSLESS", "HI-RES", "HIRES")
+
+/** True for a lossless file or an online lossless label; Hi-Res is a kind of lossless. */
+internal fun Song.isLosslessQuality(): Boolean {
+    if (sourceHiRes) return true
+    val label = sourceQuality?.trim()?.uppercase(Locale.ROOT)
+    if (label in LOSSLESS_QUALITY_LABELS) return true
+    return DesktopLocalQuality.isLossless(label) || DesktopLocalQuality.isLossless(localFormat)
+}
+
+internal fun Song.matchesQualityFilter(filter: DesktopQualityFilter): Boolean = when (filter) {
+    DesktopQualityFilter.ALL -> true
+    DesktopQualityFilter.LOSSLESS -> isLosslessQuality()
+    DesktopQualityFilter.HI_RES -> sourceHiRes
+}

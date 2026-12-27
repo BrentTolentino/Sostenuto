@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">Sample rate (tertinggi)</string>
     <string name="d_sort_sample_rate_lowest">Sample rate (terendah)</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">Hanya Hi-Res</string>
+    <string name="d_local_filter_all">Semua</string>
     <string name="d_no_hi_res_tracks">Tidak ada lagu Hi-Res di sini</string>
     <string name="d_no_hi_res_tracks_hint">File lossless di atas kualitas CD akan muncul di sini.</string>
+    <string name="d_no_lossless_tracks">Tidak ada lagu lossless di sini</string>
+    <string name="d_no_lossless_tracks_hint">File FLAC, ALAC, WAV, dan file lossless lainnya akan muncul di sini.</string>
     <string name="d_expand_group">Perluas</string>
     <string name="d_collapse_group">Ciutkan</string>
 </resources>

@@ -15,6 +15,7 @@ class DesktopLocalQualityTest {
         bits: Int? = null,
         hiRes: Boolean = false,
         sourceQuality: String? = null,
+        localFormat: String? = null,
         id: String = "local:$title",
     ) = Song(
         videoId = id,
@@ -25,6 +26,7 @@ class DesktopLocalQualityTest {
         sourceHiRes = hiRes,
         localSampleRateHz = rate,
         localBitsPerSample = bits,
+        localFormat = localFormat,
     )
 
     @Test
@@ -126,6 +128,45 @@ class DesktopLocalQualityTest {
             listOf("Alpha", "Beta", "Gamma"),
             sortLibraryGroups(groups, DesktopLibrarySort.TITLE_ASC).map { it.key },
         )
+    }
+
+    @Test
+    fun qualityFilterAllKeepsEverything() {
+        val mp3 = song("Lossy", sourceQuality = "MP3")
+        assertTrue(mp3.matchesQualityFilter(DesktopQualityFilter.ALL))
+    }
+
+    @Test
+    fun losslessFilterIncludesCdQualityAndHiResButNotLossy() {
+        val cdFlac = song("CD FLAC", 44_100, 16, sourceQuality = "FLAC")
+        val hiResFlac = song("Hi-Res FLAC", 96_000, 24, hiRes = true, sourceQuality = "FLAC")
+        val cdWav = song("CD WAV", 44_100, 16, sourceQuality = "WAV")
+        val alacByFormat = song("ALAC", 44_100, 16, localFormat = "ALAC")
+        val onlineLossless = song("Online lossless", sourceQuality = "LOSSLESS")
+        val onlineHiRes = song("Online hi-res", sourceQuality = "HI-RES")
+        val mp3 = song("MP3", sourceQuality = "MP3")
+        val aacM4a = song("AAC", sourceQuality = "AAC", localFormat = "AAC")
+
+        listOf(cdFlac, hiResFlac, cdWav, alacByFormat, onlineLossless, onlineHiRes).forEach { lossless ->
+            assertTrue(lossless.isLosslessQuality(), lossless.title)
+            assertTrue(lossless.matchesQualityFilter(DesktopQualityFilter.LOSSLESS), lossless.title)
+            assertTrue(lossless.matchesQualityFilter(DesktopQualityFilter.ALL), lossless.title)
+        }
+        assertFalse(mp3.isLosslessQuality())
+        assertFalse(aacM4a.isLosslessQuality())
+        assertFalse(mp3.matchesQualityFilter(DesktopQualityFilter.LOSSLESS))
+        assertFalse(aacM4a.matchesQualityFilter(DesktopQualityFilter.LOSSLESS))
+    }
+
+    @Test
+    fun hiResFilterKeepsOnlyHiRes() {
+        val cdFlac = song("CD FLAC", 44_100, 16, sourceQuality = "FLAC")
+        val hiResFlac = song("Hi-Res FLAC", 96_000, 24, hiRes = true, sourceQuality = "FLAC")
+        val mp3 = song("MP3", sourceQuality = "MP3")
+
+        assertFalse(cdFlac.matchesQualityFilter(DesktopQualityFilter.HI_RES))
+        assertFalse(mp3.matchesQualityFilter(DesktopQualityFilter.HI_RES))
+        assertTrue(hiResFlac.matchesQualityFilter(DesktopQualityFilter.HI_RES))
     }
 
     @Test

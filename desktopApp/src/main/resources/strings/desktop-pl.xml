@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">Częstotliwość (najwyższa)</string>
     <string name="d_sort_sample_rate_lowest">Częstotliwość (najniższa)</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">Tylko Hi-Res</string>
+    <string name="d_local_filter_all">Wszystkie</string>
     <string name="d_no_hi_res_tracks">Brak utworów Hi-Res</string>
     <string name="d_no_hi_res_tracks_hint">Pliki bezstratne powyżej jakości CD pojawią się tutaj.</string>
+    <string name="d_no_lossless_tracks">Brak utworów bezstratnych</string>
+    <string name="d_no_lossless_tracks_hint">Pliki FLAC, ALAC, WAV i inne pliki bezstratne pojawią się tutaj.</string>
     <string name="d_expand_group">Rozwiń</string>
     <string name="d_collapse_group">Zwiń</string>
 </resources>

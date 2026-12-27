@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">Abtastrate (höchste)</string>
     <string name="d_sort_sample_rate_lowest">Abtastrate (niedrigste)</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">Nur Hi-Res</string>
+    <string name="d_local_filter_all">Alle</string>
     <string name="d_no_hi_res_tracks">Keine Hi-Res-Titel vorhanden</string>
     <string name="d_no_hi_res_tracks_hint">Verlustfreie Dateien über CD-Qualität erscheinen hier.</string>
+    <string name="d_no_lossless_tracks">Keine verlustfreien Titel vorhanden</string>
+    <string name="d_no_lossless_tracks_hint">FLAC-, ALAC-, WAV- und andere verlustfreie Dateien erscheinen hier.</string>
     <string name="d_expand_group">Erweitern</string>
     <string name="d_collapse_group">Einklappen</string>
 </resources>

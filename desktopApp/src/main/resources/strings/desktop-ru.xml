@@ -93,9 +93,11 @@
     <string name="d_sort_sample_rate_highest">Частота дискретизации (выше)</string>
     <string name="d_sort_sample_rate_lowest">Частота дискретизации (ниже)</string>
     <string name="d_local_tab_hi_res">Hi-Res</string>
-    <string name="d_local_filter_hi_res_only">Только Hi-Res</string>
+    <string name="d_local_filter_all">Все</string>
     <string name="d_no_hi_res_tracks">Здесь нет Hi-Res треков</string>
     <string name="d_no_hi_res_tracks_hint">Файлы без потерь качества выше CD появятся здесь.</string>
+    <string name="d_no_lossless_tracks">Здесь нет треков без потерь</string>
+    <string name="d_no_lossless_tracks_hint">Файлы FLAC, ALAC, WAV и другие файлы без потерь появятся здесь.</string>
     <string name="d_expand_group">Развернуть</string>
     <string name="d_collapse_group">Свернуть</string>
 </resources>
