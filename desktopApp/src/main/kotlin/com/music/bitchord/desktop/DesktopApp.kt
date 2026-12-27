@@ -120,6 +120,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -555,6 +556,22 @@ fun BitChordDesktopApp() {
     var personalPositionStash by remember { mutableStateOf(0L) }
     var personalPlayingStash by remember { mutableStateOf(false) }
     val persistence = remember { DesktopPersistence() }
+    val localMusicState = remember {
+        DesktopLocalMusicState.restore(
+            persistenceKey = "local",
+            savedView = persistence.string("local_view", "LIST"),
+            savedSort = persistence.string("local_sort", "TITLE_ASC"),
+            savePreference = persistence::saveString,
+        )
+    }
+    val downloadsMusicState = remember {
+        DesktopLocalMusicState.restore(
+            persistenceKey = "downloaded",
+            savedView = persistence.string("downloaded_view", "LIST"),
+            savedSort = persistence.string("downloaded_sort", "TITLE_ASC"),
+            savePreference = persistence::saveString,
+        )
+    }
     var availableUpdate by remember { mutableStateOf<DesktopUpdateChecker.UpdateInfo?>(null) }
     LaunchedEffect(Unit) {
         // A version the listener chose to skip stays quiet; a newer one asks again.
@@ -605,6 +622,18 @@ fun BitChordDesktopApp() {
     var homeRecentsLoading by remember { mutableStateOf(false) }
     // Held out here so a page keeps its place when another is visited and it is come back to.
     val homeListState = rememberLazyListState()
+    // Bumped whenever Home starts a fresh feed. Resetting from a SideEffect makes the lazy list
+    // forget its old first key before the next layout, so the loading skeleton and the shelves
+    // that land later cannot leave the page anchored down at the shortcut block.
+    var homeScrollResetToken by remember { mutableStateOf(0) }
+    val homeScrollResetSeen = remember { intArrayOf(0) }
+    val currentHomeScrollReset = homeScrollResetToken
+    SideEffect {
+        if (homeScrollResetSeen[0] != currentHomeScrollReset) {
+            homeScrollResetSeen[0] = currentHomeScrollReset
+            homeListState.requestScrollToItem(0)
+        }
+    }
     val exploreListState = rememberLazyListState()
     val moodGenreListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
@@ -2674,6 +2703,7 @@ fun BitChordDesktopApp() {
         homeSeenTitles.clear()
         homeLoadingMore = false
         homeRecentsLoading = signedIn
+        homeScrollResetToken++
         scope.launch {
             launch {
                 DesktopSearchClient.home().fold(
@@ -4247,7 +4277,13 @@ fun BitChordDesktopApp() {
                 )
                 val pageIn = remember { Animatable(1f) }
                 val reduceMotion = com.music.bitchord.ui.components.LocalReduceMotion.current
+                // The page on screen when the app opens is already home, not a new page arriving.
+                val firstPage = remember { booleanArrayOf(true) }
                 LaunchedEffect(pageKey) {
+                    if (firstPage[0]) {
+                        firstPage[0] = false
+                        return@LaunchedEffect pageIn.snapTo(1f)
+                    }
                     // Keyboard navigation happens many times a day and should feel instant.
                     val fromKeyboard = System.currentTimeMillis() - DesktopKeys.lastKeyDownMs < KEY_NAV_WINDOW_MS
                     if (reduceMotion || fromKeyboard) return@LaunchedEffect pageIn.snapTo(1f)
@@ -4923,6 +4959,7 @@ fun BitChordDesktopApp() {
                                     playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["downloads", "Downloads"], PlaybackSourceType.BROWSE))
                                 },
                                 contentPadding = contentPadding,
+                                state = downloadsMusicState,
                                 menu = { song -> songMenu(song) },
                             )
                             // Only while there is a queue to look at.
@@ -4950,6 +4987,7 @@ fun BitChordDesktopApp() {
                                 playSongs(list, list.indexOf(song).coerceAtLeast(0), DesktopQueueSource(DesktopStrings["local_music", "Local Music"], PlaybackSourceType.BROWSE))
                             },
                             contentPadding = contentPadding,
+                            state = localMusicState,
                             menu = { song -> songMenu(song) },
                             likedIds = likedIds,
                             onToggleLike = { song -> toggleLike(song) },
@@ -6581,6 +6619,7 @@ private fun DesktopDownloadsPage(
     downloads: List<Song>,
     onSongClick: (List<Song>, Song) -> Unit,
     contentPadding: PaddingValues,
+    state: DesktopLocalMusicState,
     menu: (@Composable (Song) -> Unit)? = null,
 ) {
     DesktopLocalMusicPage(
@@ -6593,12 +6632,12 @@ private fun DesktopDownloadsPage(
         emptyIcon = BitChordIcons.Download,
         emptyTitle = DesktopStrings["d_no_downloads", "No downloads"],
         emptyDescription = DesktopStrings["d_downloaded_songs_will_appear_here", "Downloaded songs will appear here."],
-        persistenceKey = "downloaded",
+        state = state,
     )
 }
 
 /** The sections of the local library; Liked only appears where the host keeps local likes. */
-private enum class DesktopLocalTab(val label: String, val labelKey: String? = null) {
+internal enum class DesktopLocalTab(val label: String, val labelKey: String? = null) {
     SONGS("Songs"),
     LIKED("Liked"),
     HI_RES("Hi-Res", "d_local_tab_hi_res"),
@@ -6724,7 +6763,7 @@ private fun DesktopLocalMusicPage(
     emptyIcon: androidx.compose.ui.graphics.vector.ImageVector = BitChordIcons.MusicNote,
     emptyTitle: String = "No local music",
     emptyDescription: String = "Put audio files in your Music folder and reopen this page.",
-    persistenceKey: String = "local",
+    state: DesktopLocalMusicState,
     menu: (@Composable (Song) -> Unit)? = null,
     /** The scan controls; only the Local Music page itself has them. */
     scan: DesktopLocalScanUi? = null,
@@ -6734,30 +6773,15 @@ private fun DesktopLocalMusicPage(
     /** Adds a New playlist action, e.g. for the Local Music page. */
     onNewPlaylist: (() -> Unit)? = null,
 ) {
-    val persistence = remember { DesktopPersistence() }
     val tabs = remember(likedIds != null) {
         DesktopLocalTab.entries.filter { it != DesktopLocalTab.LIKED || likedIds != null }
     }
-    var selectedTab by remember(persistenceKey) { mutableStateOf(DesktopLocalTab.SONGS) }
-    var searchQuery by remember(persistenceKey) { mutableStateOf("") }
-    var qualityFilter by remember(persistenceKey) { mutableStateOf(DesktopQualityFilter.ALL) }
-    var view by remember(persistenceKey) {
-        mutableStateOf(
-            if (persistence.string("${persistenceKey}_view", "LIST") == "GRID") {
-                DesktopLibraryView.GRID
-            } else {
-                DesktopLibraryView.LIST
-            },
-        )
-    }
-    var sort by remember(persistenceKey) {
-        mutableStateOf(
-            runCatching {
-                DesktopLibrarySort.valueOf(persistence.string("${persistenceKey}_sort", "TITLE_ASC"))
-            }.getOrDefault(DesktopLibrarySort.TITLE_ASC),
-        )
-    }
-    var drillDown by remember(persistenceKey) { mutableStateOf<Pair<String, List<Song>>?>(null) }
+    val selectedTab = state.selectedTab
+    val searchQuery = state.searchQuery
+    val qualityFilter = state.qualityFilter
+    val view = state.view
+    val sort = state.sort
+    val drillDown = state.openGroup
     val searchedSongs = remember(songs, sort, searchQuery) {
         songs.sortedForDesktopLibrary(sort).filter { song ->
             // The path too, so a folder or file name finds its songs.
@@ -6803,7 +6827,7 @@ private fun DesktopLocalMusicPage(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     DesktopSearchField(
                         query = searchQuery,
-                        onQueryChange = { searchQuery = it },
+                        onQueryChange = state::updateSearchQuery,
                         onSearch = {},
                         modifier = Modifier.weight(1f),
                         placeholder = DesktopStrings["d_search_your_music", "Search your music"],
@@ -6824,9 +6848,8 @@ private fun DesktopLocalMusicPage(
                                         { Icon(BitChordIcons.Check, null, tint = DesktopAccent, modifier = Modifier.size(18.dp)) }
                                     } else null,
                                     onClick = {
-                                        sort = option
+                                        state.selectSort(option)
                                         sortMenu = false
-                                        persistence.saveString("${persistenceKey}_sort", option.name)
                                     },
                                 )
                             }
@@ -6845,10 +6868,7 @@ private fun DesktopLocalMusicPage(
                             }
                         }
                     }
-                    IconButton(onClick = {
-                        view = if (view == DesktopLibraryView.LIST) DesktopLibraryView.GRID else DesktopLibraryView.LIST
-                        persistence.saveString("${persistenceKey}_view", view.name)
-                    }) {
+                    IconButton(onClick = state::toggleView) {
                         Icon(if (view == DesktopLibraryView.LIST) BitChordIcons.GridView else BitChordIcons.ListView, "Change view")
                     }
                 }
@@ -6858,15 +6878,10 @@ private fun DesktopLocalMusicPage(
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val stackFilter = maxWidth < 640.dp
                 val showFilter = selectedTab != DesktopLocalTab.HI_RES
-                val selectTab: (DesktopLocalTab) -> Unit = { selectedTab = it; drillDown = null }
-                val selectFilter: (DesktopQualityFilter) -> Unit = {
-                    if (qualityFilter != it) {
-                        qualityFilter = it
-                        // A group opened before the filter may hold no matching track; don't leave
-                        // its now-stale unfiltered contents on screen.
-                        drillDown = null
-                    }
-                }
+                val selectTab: (DesktopLocalTab) -> Unit = state::selectTab
+                // A group opened before the filter may hold no matching track; don't leave its
+                // now-stale unfiltered contents on screen.
+                val selectFilter: (DesktopQualityFilter) -> Unit = state::updateQualityFilter
                 if (stackFilter) {
                     Column(Modifier.fillMaxWidth()) {
                         DesktopLocalTabs(tabs, selectedTab, selectTab, Modifier.fillMaxWidth())
@@ -6892,16 +6907,18 @@ private fun DesktopLocalMusicPage(
                 }
             }
             Spacer(Modifier.height(8.dp))
+            val listState = state.listState()
+            val gridState = state.gridState()
             if (songs.isEmpty()) {
                 DesktopEmptyPage(emptyIcon, emptyTitle, emptyDescription)
             } else if (drillDown != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { drillDown = null }) { Icon(Icons.Rounded.ArrowBack, DesktopStrings["back", "Back"]) }
-                    Text(drillDown!!.first, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    IconButton(onClick = state::closeGroup) { Icon(Icons.Rounded.ArrowBack, DesktopStrings["back", "Back"]) }
+                    Text(drillDown.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 }
                 Spacer(Modifier.height(6.dp))
                 DesktopLibrarySongContent(
-                    drillDown!!.second, view, { onSongClick(drillDown!!.second, it) }, menu,
+                    drillDown.songs, view, { onSongClick(drillDown.songs, it) }, listState, gridState, menu,
                     likedIds = likedIds.orEmpty(),
                     onToggleLike = onToggleLike,
                 )
@@ -6910,7 +6927,7 @@ private fun DesktopLocalMusicPage(
                     DesktopQualityEmptyPage(qualityFilter)
                 } else {
                     DesktopLibrarySongContent(
-                        filteredSongs, view, { onSongClick(filteredSongs, it) }, menu,
+                        filteredSongs, view, { onSongClick(filteredSongs, it) }, listState, gridState, menu,
                         likedIds = likedIds.orEmpty(),
                         onToggleLike = onToggleLike,
                     )
@@ -6928,7 +6945,7 @@ private fun DesktopLocalMusicPage(
                     }
                 } else {
                     DesktopLibrarySongContent(
-                        likedSongs, view, { onSongClick(likedSongs, it) }, menu,
+                        likedSongs, view, { onSongClick(likedSongs, it) }, listState, gridState, menu,
                         likedIds = likedIds.orEmpty(),
                         onToggleLike = onToggleLike,
                     )
@@ -6941,20 +6958,23 @@ private fun DesktopLocalMusicPage(
                     }
                 } else {
                     DesktopLibrarySongContent(
-                        hiResSongs, view, { onSongClick(hiResSongs, it) }, menu,
+                        hiResSongs, view, { onSongClick(hiResSongs, it) }, listState, gridState, menu,
                         likedIds = likedIds.orEmpty(),
                         onToggleLike = onToggleLike,
                     )
                 }
                 DesktopLocalTab.ARTISTS -> DesktopGroupedLibraryTab(
-                    artists, searchQuery, qualityFilter, view, onGroupClick = { drillDown = it },
+                    artists, searchQuery, qualityFilter, view, listState, gridState,
+                    onGroupClick = state::open,
                 )
                 DesktopLocalTab.ALBUMS -> DesktopGroupedLibraryTab(
-                    albums, searchQuery, qualityFilter, view, onGroupClick = { drillDown = it },
+                    albums, searchQuery, qualityFilter, view, listState, gridState,
+                    onGroupClick = state::open,
                 )
                 // Each folder that holds music, opened to just its songs: the one place to pick a folder.
                 DesktopLocalTab.FOLDERS -> DesktopGroupedLibraryTab(
-                    folders, searchQuery, qualityFilter, view, onGroupClick = { drillDown = it },
+                    folders, searchQuery, qualityFilter, view, listState, gridState,
+                    onGroupClick = state::open,
                 )
             }
         }
@@ -7081,6 +7101,8 @@ private fun DesktopLibrarySongContent(
     songs: List<Song>,
     view: DesktopLibraryView,
     onSongClick: (Song) -> Unit,
+    listState: LazyListState,
+    gridState: LazyGridState,
     menu: (@Composable (Song) -> Unit)? = null,
     likedIds: Set<String> = emptySet(),
     onToggleLike: ((Song) -> Unit)? = null,
@@ -7091,6 +7113,7 @@ private fun DesktopLibrarySongContent(
         DesktopLazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 150.dp),
             modifier = Modifier.fillMaxSize(),
+            state = gridState,
             contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -7112,6 +7135,7 @@ private fun DesktopLibrarySongContent(
         val isCurrentRow = rememberPlayingRowMatcher(songs)
         DesktopLazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -7137,14 +7161,16 @@ private fun DesktopGroupedLibraryTab(
     searchQuery: String,
     qualityFilter: DesktopQualityFilter,
     view: DesktopLibraryView,
-    onGroupClick: (Pair<String, List<Song>>) -> Unit,
+    listState: LazyListState,
+    gridState: LazyGridState,
+    onGroupClick: (DesktopOpenGroup) -> Unit,
 ) {
     when {
-        groups.isNotEmpty() -> DesktopLibraryGroupingContent(groups, view, onGroupClick)
+        groups.isNotEmpty() -> DesktopLibraryGroupingContent(groups, view, listState, gridState, onGroupClick)
         searchQuery.isNotBlank() ->
             DesktopEmptyPage(BitChordIcons.Search, "No matching music", "Try a different search.")
         qualityFilter != DesktopQualityFilter.ALL -> DesktopQualityEmptyPage(qualityFilter)
-        else -> DesktopLibraryGroupingContent(groups, view, onGroupClick)
+        else -> DesktopLibraryGroupingContent(groups, view, listState, gridState, onGroupClick)
     }
 }
 
@@ -7152,7 +7178,9 @@ private fun DesktopGroupedLibraryTab(
 private fun DesktopLibraryGroupingContent(
     groups: List<Map.Entry<String, List<Song>>>,
     view: DesktopLibraryView,
-    onGroupClick: (Pair<String, List<Song>>) -> Unit,
+    listState: LazyListState,
+    gridState: LazyGridState,
+    onGroupClick: (DesktopOpenGroup) -> Unit,
 ) {
     if (groups.isEmpty()) {
         DesktopEmptyPage(BitChordIcons.Search, "Nothing here yet", "Music will be grouped as it is added.")
@@ -7160,12 +7188,13 @@ private fun DesktopLibraryGroupingContent(
         DesktopLazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 150.dp),
             modifier = Modifier.fillMaxSize(),
+            state = gridState,
             contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             gridItems(groups, key = { it.key }) { group ->
-                Column(Modifier.fillMaxWidth().clickable { onGroupClick(group.key to group.value) }) {
+                Column(Modifier.fillMaxWidth().clickable { onGroupClick(DesktopOpenGroup(group.key, group.value)) }) {
                     DesktopArtwork(
                         group.value.firstOrNull()?.thumbnailUrl,
                         Modifier.fillMaxWidth().height(150.dp).clip(CircleShape),
@@ -7180,12 +7209,13 @@ private fun DesktopLibraryGroupingContent(
     } else {
         DesktopLazyColumn(
             modifier = Modifier.fillMaxSize(),
+            state = listState,
             contentPadding = pagePadding(end = DesktopScrollbarGutter, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             items(groups, key = { it.key }) { group ->
                 Row(
-                    Modifier.fillMaxWidth().clickable { onGroupClick(group.key to group.value) }.padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().clickable { onGroupClick(DesktopOpenGroup(group.key, group.value)) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     DesktopArtwork(
