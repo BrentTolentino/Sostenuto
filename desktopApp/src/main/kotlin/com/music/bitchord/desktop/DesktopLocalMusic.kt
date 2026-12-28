@@ -241,8 +241,9 @@ object DesktopLocalMusic {
             title = tags.title ?: parsed.title,
             artist = tags.artist ?: parsed.artist,
             albumName = tags.album,
-            // shortcut: disc is folded in (disc*1000+track) because Song has no disc field; split it if a screen ever shows the number.
-            trackNumber = tags.track?.let { track -> (tags.disc ?: 0) * 1000 + track },
+            // Disc is folded into the single track number as disc*1000+track; a missing disc tag
+            // counts as Disc 1, so files tagged "1" and untagged files stay in the same suit.
+            trackNumber = localTrackNumber(tags.track, tags.disc),
             thumbnailUrl = DesktopLocalArtwork.urlFor(
                 absolutePath,
                 attributes?.size() ?: 0L,
@@ -250,6 +251,8 @@ object DesktopLocalMusic {
             ),
             localUri = absolutePath.toUri().toString(),
             localPath = absolutePath.toString(),
+            localDiscNumber = tags.disc,
+            localYear = tags.year,
             localDateAddedSeconds = added.epochSecond,
             localDateModifiedSeconds = modified?.epochSecond,
             sourceQuality = codec,
@@ -283,6 +286,7 @@ object DesktopLocalMusic {
             channels = tags.channels,
             fileSizeBytes = size,
             hiRes = DesktopLocalQuality.isHiRes(codec, tags.sampleRateHz, bits),
+            year = tags.year,
         )
     }
 
@@ -306,6 +310,7 @@ internal data class DesktopLocalInspection(
     val channels: Int? = null,
     val fileSizeBytes: Long? = null,
     val hiRes: Boolean = false,
+    val year: Int? = null,
 ) {
     /**
      * Copies the probed metadata onto [song]. When the header was unreadable, the existing
@@ -314,6 +319,7 @@ internal data class DesktopLocalInspection(
     fun applyTo(song: Song): Song {
         val probed = codec ?: return song.copy(
             localFileSizeBytes = fileSizeBytes ?: song.localFileSizeBytes,
+            localYear = year ?: song.localYear,
         )
         return song.copy(
             sourceQuality = probed,
@@ -323,6 +329,7 @@ internal data class DesktopLocalInspection(
             localChannels = channels,
             localFormat = probed,
             localFileSizeBytes = fileSizeBytes ?: song.localFileSizeBytes,
+            localYear = year ?: song.localYear,
         )
     }
 }
@@ -361,6 +368,53 @@ internal fun sortLibraryGroups(
         }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.key },
     )
     else -> groups.entries.sortedBy { it.key.lowercase() }
+}
+
+/** Local files' track number with the disc folded in; a missing disc tag counts as Disc 1. */
+internal fun localTrackNumber(track: Int?, disc: Int?): Int? =
+    track?.let { (disc ?: 1) * 1000 + it }
+
+private const val UNKNOWN_ALBUM = "Unknown Album"
+
+private fun Song.albumSortName(): String = albumName?.takeIf(String::isNotBlank) ?: UNKNOWN_ALBUM
+
+private fun Song.albumReleaseYear(): Int? = localYear?.takeIf { it > 0 }
+
+private val albumTrackComparator: Comparator<Song> =
+    compareBy<Song> { it.trackNumber == null }
+        .thenBy { it.trackNumber ?: Int.MAX_VALUE }
+        .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title)
+
+/** Songs of one album in disc/track order; untagged tracks last, then by title. */
+internal fun List<Song>.inAlbumTrackOrder(): List<Song> = sortedWith(albumTrackComparator)
+
+/**
+ * Songs of one artist: albums by release year (earliest first; albums without a year after the
+ * dated ones, A–Z), then each album's tracks in disc/track order.
+ */
+internal fun List<Song>.inArtistAlbumOrder(): List<Song> = sortedWith(
+    compareBy<Song> { it.albumReleaseYear() == null }
+        .thenBy { it.albumReleaseYear() ?: Int.MAX_VALUE }
+        .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumSortName() }
+        .thenBy { it.trackNumber == null }
+        .thenBy { it.trackNumber ?: Int.MAX_VALUE }
+        .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
+)
+
+/**
+ * Orders the Albums tab's groups. Sample-rate sorts keep their quality ranking; every other sort
+ * lists albums A–Z with "Unknown Album" last.
+ */
+internal fun sortAlbumGroups(
+    groups: Map<String, List<Song>>,
+    sort: DesktopLibrarySort,
+): List<Map.Entry<String, List<Song>>> = when (sort) {
+    DesktopLibrarySort.SAMPLE_RATE_DESC, DesktopLibrarySort.SAMPLE_RATE_ASC ->
+        sortLibraryGroups(groups, sort)
+    else -> groups.entries.sortedWith(
+        compareBy<Map.Entry<String, List<Song>>> { it.key == UNKNOWN_ALBUM }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.key },
+    )
 }
 
 /** The folder a local file sits in, or null for a song that isn't a file on this computer. */
@@ -403,13 +457,21 @@ fun List<Song>.sortedForDesktopLibrary(sort: DesktopLibrarySort): List<Song> = w
         compareBy<Song> { it.localDateAddedSeconds ?: Long.MAX_VALUE }
             .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
     )
+    // Artist, then their albums from earliest release (untagged years after dated, A–Z), then tracks.
     DesktopLibrarySort.ARTIST_ASC -> sortedWith(
-        compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.artist }.thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
+        compareBy<Song, String>(String.CASE_INSENSITIVE_ORDER) { it.artist.ifBlank { "On This Computer" } }
+            .thenBy { it.albumReleaseYear() == null }
+            .thenBy { it.albumReleaseYear() ?: Int.MAX_VALUE }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumSortName() }
+            .thenBy { it.trackNumber == null }
+            .thenBy { it.trackNumber ?: Int.MAX_VALUE }
+            .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
     )
-    // Album, then the album's own track order.
+    // Albums A–Z (no album last), then each album's disc/track order.
     DesktopLibrarySort.ALBUM_ASC -> sortedWith(
         compareBy<Song> { it.albumName.isNullOrBlank() }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.albumName.orEmpty() }
+            .thenBy { it.trackNumber == null }
             .thenBy { it.trackNumber ?: Int.MAX_VALUE }
             .thenBy(String.CASE_INSENSITIVE_ORDER, Song::title),
     )

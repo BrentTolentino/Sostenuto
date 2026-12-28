@@ -104,15 +104,52 @@ internal object DesktopDiscordRpc {
         return found
     }
 
-    /** Sends over [local]; on failure closes and forgets it, so the next push looks again. */
-    private fun pushLocal(local: DesktopDiscordIpc, activity: JsonObject): Boolean {
-        val failure = runCatching { local.setActivity(activity) }.exceptionOrNull() ?: return true
+    private enum class LocalPush { SENT, REJECTED, FAILED }
+
+    /**
+     * Sends over [local] and reports what Discord did with it.
+     *
+     * A rejection leaves the socket alive, so the activity is retried once without its optional
+     * fields (artwork, buttons, custom name); only a transport failure closes and forgets it.
+     */
+    private fun pushLocal(local: DesktopDiscordIpc, activity: JsonObject): LocalPush {
+        val rejection = try {
+            local.setActivity(activity)
+        } catch (failure: Exception) {
+            return transportFailed(local, failure)
+        }
+        if (rejection == null) return LocalPush.SENT
+        DesktopTrackLog.log("discord: local activity rejected: $rejection")
+        val minimal = minimalActivity(activity) ?: return LocalPush.REJECTED
+        val retryRejection = try {
+            local.setActivity(minimal)
+        } catch (failure: Exception) {
+            return transportFailed(local, failure)
+        }
+        if (retryRejection == null) return LocalPush.SENT
+        DesktopTrackLog.log("discord: local retry rejected: $retryRejection")
+        return LocalPush.REJECTED
+    }
+
+    private fun transportFailed(local: DesktopDiscordIpc, failure: Throwable): LocalPush {
         DesktopTrackLog.log("discord: local push failed: ${failure.message}")
         // A client that has quit takes its socket with it.
         runCatching { local.close() }
         if (ipc === local) ipc = null
         _localClient.value = false
-        return false
+        return LocalPush.FAILED
+    }
+
+    /** The bare activity: what Discord needs to draw a card, with nothing that can be refused. */
+    private fun minimalActivity(activity: JsonObject): JsonObject? {
+        val type = activity["type"] ?: return null
+        val details = activity["details"] ?: return null
+        val state = activity["state"] ?: return null
+        return buildJsonObject {
+            put("type", type)
+            put("details", details)
+            put("state", state)
+        }
     }
 
     private val _username = MutableStateFlow(DesktopPersistence().string(KEY_USERNAME, ""))
@@ -192,22 +229,28 @@ internal object DesktopDiscordRpc {
             val art = DesktopDiscordArtwork.forSong(
                 song.artworkAt(ART_PX), song.title, song.artist, DesktopDiscordSettings.artworkSource.value,
             )
-            val activity = ipcActivity(song, title, now - elapsed, now + remaining, quality, art)
+            val settings = activitySettings()
+            val activity = desktopDiscordActivity(
+                song, title, now - elapsed, now + remaining, quality, art, settings,
+            )
             val held = ipc
             val local = held ?: reconnect("track")
             if (local != null) {
-                if (pushLocal(local, activity)) {
-                    lastKey = key
-                    return@launch
-                }
-                // A socket that had been working died under us: Discord may
-                // have restarted, so look once more straight away.
-                if (held != null) {
-                    val retry = reconnect("retry", force = true)
-                    if (retry != null && pushLocal(retry, activity)) {
+                when (pushLocal(local, activity)) {
+                    LocalPush.SENT -> {
                         lastKey = key
                         return@launch
                     }
+                    LocalPush.FAILED -> if (held != null) {
+                        // A socket that had been working died under us: Discord may
+                        // have restarted, so look once more straight away.
+                        val retry = reconnect("retry", force = true)
+                        if (retry != null && pushLocal(retry, activity) == LocalPush.SENT) {
+                            lastKey = key
+                            return@launch
+                        }
+                    }
+                    LocalPush.REJECTED -> Unit
                 }
             }
             if (_token.value.isBlank()) return@launch
@@ -222,24 +265,23 @@ internal object DesktopDiscordRpc {
                 ).also { rpc = it }
 
                 client.setActivity(
-                    name = DesktopDiscordSettings.activityName.value
-                        .ifBlank { DesktopDiscordSettings.APP_NAME },
-                    details = title,
-                    state = song.artist,
+                    name = settings.activityName.ifBlank { DesktopDiscordSettings.APP_NAME },
+                    details = clampActivityText(title, UNKNOWN_TITLE),
+                    state = clampActivityText(song.artist, UNKNOWN_ARTIST),
                     detailsUrl = discordWatchUrl(song),
                     // No usable artwork sends none, and Discord draws the
                     // Sostenuto application's icon instead.
                     largeImage = art?.let(RpcImage::ExternalImage),
                     smallImage = null,
                     largeText = quality,
-                    buttons = buttonLabels(song).takeIf { it.isNotEmpty() },
-                    type = when (DesktopDiscordSettings.activityType.value) {
+                    buttons = buttonLabels(song, settings).takeIf { it.isNotEmpty() },
+                    type = when (settings.activityType) {
                         "playing" -> KizzyRPC.Type.PLAYING
                         "watching" -> KizzyRPC.Type.WATCHING
                         "competing" -> KizzyRPC.Type.COMPETING
                         else -> KizzyRPC.Type.LISTENING
                     },
-                    statusDisplayType = if (DesktopDiscordSettings.useDetails.value) {
+                    statusDisplayType = if (settings.useDetails) {
                         KizzyRPC.StatusDisplayType.DETAILS
                     } else {
                         KizzyRPC.StatusDisplayType.STATE
@@ -264,38 +306,56 @@ internal object DesktopDiscordRpc {
         }
     }
 
+    private fun activitySettings() = DesktopDiscordActivitySettings(
+        activityType = DesktopDiscordSettings.activityType.value,
+        activityName = DesktopDiscordSettings.activityName.value,
+        useDetails = DesktopDiscordSettings.useDetails.value,
+        button1Visible = DesktopDiscordSettings.button1Visible.value,
+        button1Text = DesktopDiscordSettings.button1Text.value,
+        button2Visible = DesktopDiscordSettings.button2Visible.value,
+        button2Text = DesktopDiscordSettings.button2Text.value,
+    )
+
     /**
      * The activity as the local socket wants it.
      *
      * The same fields the gateway payload carries, in the shape SET_ACTIVITY
      * takes. Artwork goes over as a plain URL: mirroring it onto Discord's CDN
      * is what needs an account token, and the client resolves an http asset by
-     * itself.
+     * itself. Local files carry their path in the song id, so no path ever goes
+     * into the payload.
      */
-    private fun ipcActivity(
+    internal fun desktopDiscordActivity(
         song: Song,
         title: String,
         startMs: Long,
         endMs: Long,
         quality: String?,
         art: String?,
+        settings: DesktopDiscordActivitySettings = DesktopDiscordActivitySettings(),
     ): JsonObject = buildJsonObject {
-        put("type", DesktopDiscordSettings.activityNumber(DesktopDiscordSettings.activityType.value))
-        DesktopDiscordSettings.activityName.value.takeIf(String::isNotBlank)?.let { put("name", it) }
-        put("details", title)
-        put("state", song.artist)
+        put("type", DesktopDiscordSettings.activityNumber(settings.activityType))
+        settings.activityName.trim().takeIf(String::isNotEmpty)?.let {
+            put("name", it.take(ACTIVITY_FIELD_MAX))
+        }
+        put("details", clampActivityText(title, UNKNOWN_TITLE))
+        put("state", clampActivityText(song.artist, UNKNOWN_ARTIST))
         // Which line Discord bolds, and repeats beside the name in a member
         // list — the whole point of "Lead with the song".
-        put("status_display_type", if (DesktopDiscordSettings.useDetails.value) 1 else 2)
+        put("status_display_type", if (settings.useDetails) 1 else 2)
         putJsonObject("timestamps") {
             put("start", startMs)
             put("end", endMs)
         }
-        putJsonObject("assets") {
-            art?.let { put("large_image", it) }
-            quality?.let { put("large_text", it) }
+        val safeArt = art?.trim()?.takeIf(::isWebUrl)
+        val safeQuality = quality?.trim()?.takeIf(String::isNotEmpty)?.take(ACTIVITY_FIELD_MAX)
+        if (safeArt != null || safeQuality != null) {
+            putJsonObject("assets") {
+                safeArt?.let { put("large_image", it) }
+                safeQuality?.let { put("large_text", it) }
+            }
         }
-        val labels = buttonLabels(song)
+        val labels = buttonLabels(song, settings)
         if (labels.isNotEmpty()) {
             putJsonArray("buttons") {
                 labels.forEach { (label, url) ->
@@ -311,18 +371,32 @@ internal object DesktopDiscordRpc {
         return desktopAudioQualityLine(state.streamFormat?.nerdSnapshot(state.streamSourceId))
     }
 
-    /** The buttons as configured: text with its variables filled in, and hidden ones dropped. */
-    private fun buttonLabels(song: Song): List<Pair<String, String>> = buildList {
-        val settings = DesktopDiscordSettings
-        val watch = discordWatchUrl(song)
-        if (settings.button1Visible.value && watch != null) {
-            val text = settings.button1Text.value.ifEmpty { DesktopDiscordSettings.DEFAULT_BUTTON_1 }
-            add(settings.resolveVariables(text, song.title, song.artist, song.albumName) to watch)
+    /** The buttons as configured: filled in, dropped when blank or not a web link, labels capped. */
+    private fun buttonLabels(song: Song, settings: DesktopDiscordActivitySettings): List<Pair<String, String>> =
+        buildList {
+            if (settings.button1Visible) {
+                addButton(
+                    resolveButtonText(settings.button1Text, DesktopDiscordSettings.DEFAULT_BUTTON_1, song),
+                    discordWatchUrl(song),
+                )
+            }
+            if (settings.button2Visible) {
+                addButton(
+                    resolveButtonText(settings.button2Text, DesktopDiscordSettings.DEFAULT_BUTTON_2, song),
+                    PROJECT_URL,
+                )
+            }
         }
-        if (settings.button2Visible.value) {
-            val text = settings.button2Text.value.ifEmpty { DesktopDiscordSettings.DEFAULT_BUTTON_2 }
-            add(settings.resolveVariables(text, song.title, song.artist, song.albumName) to PROJECT_URL)
-        }
+
+    private fun MutableList<Pair<String, String>>.addButton(label: String, url: String?) {
+        val cleanLabel = label.trim().take(ACTIVITY_LABEL_MAX).trim()
+        if (cleanLabel.isEmpty() || url == null || !isWebUrl(url)) return
+        add(cleanLabel to url)
+    }
+
+    private fun resolveButtonText(text: String, fallback: String, song: Song): String {
+        val template = text.ifBlank { fallback }
+        return DesktopDiscordSettings.resolveVariables(template, song.title, song.artist, song.albumName)
     }
 
     /**
@@ -364,6 +438,23 @@ internal object DesktopDiscordRpc {
     /** How long a scan that found no local Discord holds off the next one. */
     private const val PROBE_BACKOFF_MS = 10_000L
     private const val PROJECT_URL = DesktopIdentity.REPO_URL
+    private const val ACTIVITY_FIELD_MIN = 2
+    private const val ACTIVITY_FIELD_MAX = 128
+    private const val ACTIVITY_LABEL_MAX = 32
+    private const val UNKNOWN_TITLE = "Unknown title"
+    private const val UNKNOWN_ARTIST = "Unknown artist"
+
+    /** Discord refuses an activity whose text is shorter than 2 or longer than 128 characters. */
+    internal fun clampActivityText(text: String, fallback: String): String {
+        val clean = text.trim().ifEmpty { fallback }
+        return when {
+            clean.length < ACTIVITY_FIELD_MIN -> clean.padEnd(ACTIVITY_FIELD_MIN, ' ')
+            clean.length > ACTIVITY_FIELD_MAX -> clean.take(ACTIVITY_FIELD_MAX - 1).trimEnd() + "…"
+            else -> clean
+        }
+    }
+
+    private fun isWebUrl(url: String): Boolean = url.startsWith("http://") || url.startsWith("https://")
     private val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 
     internal fun discordWatchUrl(song: Song): String? {
@@ -390,3 +481,14 @@ internal object DesktopDiscordRpc {
     private const val USER_AGENT =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) discord/0.0.83 Chrome/120.0.0.0 Electron/28.2.10 Safari/537.36"
 }
+
+/** The wording settings an activity is built from, read once so one push is self-consistent. */
+internal data class DesktopDiscordActivitySettings(
+    val activityType: String = "listening",
+    val activityName: String = "",
+    val useDetails: Boolean = false,
+    val button1Visible: Boolean = true,
+    val button1Text: String = "",
+    val button2Visible: Boolean = true,
+    val button2Text: String = "",
+)

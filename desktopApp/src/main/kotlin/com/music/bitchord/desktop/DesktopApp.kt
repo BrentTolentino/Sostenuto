@@ -6782,6 +6782,14 @@ private fun DesktopLocalMusicPage(
     val view = state.view
     val sort = state.sort
     val drillDown = state.openGroup
+    val drillDownSongs = remember(drillDown, selectedTab) {
+        when {
+            drillDown == null -> emptyList()
+            selectedTab == DesktopLocalTab.ALBUMS -> drillDown.songs.inAlbumTrackOrder()
+            selectedTab == DesktopLocalTab.ARTISTS -> drillDown.songs.inArtistAlbumOrder()
+            else -> drillDown.songs
+        }
+    }
     val searchedSongs = remember(songs, sort, searchQuery) {
         songs.sortedForDesktopLibrary(sort).filter { song ->
             // The path too, so a folder or file name finds its songs.
@@ -6811,7 +6819,7 @@ private fun DesktopLocalMusicPage(
         sortLibraryGroups(filteredSongs.groupBy { it.artist.ifBlank { "On This Computer" } }, sort)
     }
     val albums = remember(filteredSongs, sort) {
-        sortLibraryGroups(
+        sortAlbumGroups(
             filteredSongs.groupBy { it.albumName?.takeIf(String::isNotBlank) ?: "Unknown Album" },
             sort,
         )
@@ -6918,7 +6926,7 @@ private fun DesktopLocalMusicPage(
                 }
                 Spacer(Modifier.height(6.dp))
                 DesktopLibrarySongContent(
-                    drillDown.songs, view, { onSongClick(drillDown.songs, it) }, listState, gridState, menu,
+                    drillDownSongs, view, { onSongClick(drillDownSongs, it) }, listState, gridState, menu,
                     likedIds = likedIds.orEmpty(),
                     onToggleLike = onToggleLike,
                 )
@@ -7128,6 +7136,14 @@ private fun DesktopLibrarySongContent(
                     Spacer(Modifier.height(7.dp))
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                     Text(song.artist, color = DesktopSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    song.sourceQualityBadge()?.let { quality ->
+                        SourceQualityBadge(
+                            quality = quality,
+                            color = DesktopSecondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
                 }
             }
         }

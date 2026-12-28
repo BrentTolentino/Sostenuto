@@ -6,6 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -57,5 +58,28 @@ class DesktopDiscordIpcTest {
         assertTrue("\"type\":2" in json, json)
         assertTrue("\"details\":\"A song\"" in json, json)
         assertTrue("\"state\":\"An artist\"" in json, json)
+    }
+
+    @Test
+    fun anAcceptedReplyHasNoError() {
+        assertNull(discordIpcError(null))
+        assertNull(discordIpcError(""))
+        assertNull(discordIpcError("not json"))
+        assertNull(
+            discordIpcError("""{"cmd":"SET_ACTIVITY","data":{"name":"Sostenuto","type":2},"evt":null,"nonce":"n"}"""),
+        )
+    }
+
+    @Test
+    fun aRefusedActivityCarriesDiscordsMessage() {
+        assertEquals(
+            "child \"details\" fails because [\"details\" length must be at least 2 characters long]",
+            discordIpcError(
+                """{"cmd":"SET_ACTIVITY","evt":"ERROR","data":{"code":4000,"message":"child \"details\" fails because [\"details\" length must be at least 2 characters long]"},"nonce":"n"}""",
+            ),
+        )
+        assertEquals("Discord error 4000", discordIpcError("""{"evt":"ERROR","data":{"code":4000}}"""))
+        assertEquals("Discord refused the activity", discordIpcError("""{"evt":"ERROR","data":{}}"""))
+        assertEquals("Discord refused the activity", discordIpcError("""{"evt":"ERROR","data":null}"""))
     }
 }

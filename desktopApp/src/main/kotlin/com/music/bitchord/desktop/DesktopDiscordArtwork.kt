@@ -1,5 +1,6 @@
 package com.music.bitchord.desktop
 
+import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
@@ -8,6 +9,8 @@ import java.net.http.HttpResponse
 import java.text.Normalizer
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -21,10 +24,20 @@ import kotlinx.serialization.json.jsonPrimitive
  * the artist and title match, so a wrong album never goes up on someone's profile.
  */
 internal object DesktopDiscordArtwork {
-    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build()
+    /** A cover lookup must never hold up a presence update for long. */
+    private const val LOOKUP_TIMEOUT_MS = 2_000L
+
+    private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
     private val json = Json { ignoreUnknownKeys = true }
     /** Misses are kept too (as ""), so a song with no match is asked about once per run. */
     private val found = ConcurrentHashMap<String, String>()
+
+    private sealed interface Lookup {
+        data class Hit(val url: String) : Lookup
+        data object Miss : Lookup
+        /** Timeout or transport error: not definitive, so nothing is cached. */
+        data object Failed : Lookup
+    }
 
     /** [own] when it is already a web link, else a looked-up cover, else null (Discord's app icon). */
     suspend fun forSong(own: String?, title: String, artist: String, source: String): String? {
@@ -32,41 +45,75 @@ internal object DesktopDiscordArtwork {
         if (source == "off" || title.isBlank()) return null
         val key = "$source|${fold(artist)}|${fold(title)}"
         found[key]?.let { return it.ifEmpty { null } }
-        val hit = withContext(Dispatchers.IO) {
+        val outcome = withContext(Dispatchers.IO) {
+            val deadline = System.nanoTime() + LOOKUP_TIMEOUT_MS * 1_000_000L
             val order = when (source) {
                 "apple" -> listOf(::apple)
                 "deezer" -> listOf(::deezer)
                 else -> listOf(::apple, ::deezer)
             }
-            order.firstNotNullOfOrNull { runCatching { it(title, artist) }.getOrNull() }
+            var failed = false
+            for (lookup in order) {
+                val remaining = (deadline - System.nanoTime()) / 1_000_000L
+                if (remaining <= 0L) {
+                    failed = true
+                    break
+                }
+                val result = try {
+                    lookup(title, artist, remaining)
+                } catch (_: Exception) {
+                    Lookup.Failed
+                }
+                when (result) {
+                    is Lookup.Hit -> return@withContext result
+                    Lookup.Miss -> Unit
+                    Lookup.Failed -> failed = true
+                }
+            }
+            if (failed) Lookup.Failed else Lookup.Miss
         }
-        found[key] = hit.orEmpty()
-        return hit
+        return when (outcome) {
+            is Lookup.Hit -> outcome.url.also { found[key] = it }
+            Lookup.Miss -> null.also { found[key] = "" }
+            Lookup.Failed -> null
+        }
     }
 
-    private fun apple(title: String, artist: String): String? {
-        val body = get("https://itunes.apple.com/search?entity=song&limit=10&term=" + enc("$artist $title")) ?: return null
-        val results = json.parseToJsonElement(body).let { (it as JsonObject)["results"] as? JsonArray } ?: return null
-        return results.asSequence().mapNotNull { it as? JsonObject }
+    private fun apple(title: String, artist: String, timeoutMs: Long): Lookup {
+        val body = get("https://itunes.apple.com/search?entity=song&limit=10&term=" + enc("$artist $title"), timeoutMs)
+        val results = json.parseToJsonElement(body).let { (it as JsonObject)["results"] as? JsonArray }
+            ?: return Lookup.Failed
+        val url = results.asSequence().mapNotNull { it as? JsonObject }
             .firstOrNull { matches(it.text("trackName"), it.text("artistName"), title, artist) }
             ?.text("artworkUrl100")?.takeIf(String::isNotBlank)
             ?.replace("100x100bb", "600x600bb")
+        return url?.let(Lookup::Hit) ?: Lookup.Miss
     }
 
-    private fun deezer(title: String, artist: String): String? {
-        val body = get("https://api.deezer.com/search/track?limit=10&q=" + enc("$artist $title")) ?: return null
-        val results = json.parseToJsonElement(body).let { (it as JsonObject)["data"] as? JsonArray } ?: return null
-        return results.asSequence().mapNotNull { it as? JsonObject }
+    private fun deezer(title: String, artist: String, timeoutMs: Long): Lookup {
+        val body = get("https://api.deezer.com/search/track?limit=10&q=" + enc("$artist $title"), timeoutMs)
+        val results = json.parseToJsonElement(body).let { (it as JsonObject)["data"] as? JsonArray }
+            ?: return Lookup.Failed
+        val url = results.asSequence().mapNotNull { it as? JsonObject }
             .firstOrNull { matches(it.text("title"), (it["artist"] as? JsonObject)?.text("name"), title, artist) }
             ?.let { (it["album"] as? JsonObject)?.text("cover_xl") }
             ?.takeIf(String::isNotBlank)
+        return url?.let(Lookup::Hit) ?: Lookup.Miss
     }
 
-    private fun get(url: String): String? {
-        val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofSeconds(6))
+    private fun get(url: String, timeoutMs: Long): String {
+        val budget = timeoutMs.coerceAtLeast(1L)
+        val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofMillis(budget))
             .header("User-Agent", DesktopIdentity.UA_PREFIX).GET().build()
-        val response = http.send(request, HttpResponse.BodyHandlers.ofString())
-        return response.body().takeIf { response.statusCode() == 200 }
+        val future = http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
+        val response = try {
+            future.get(budget, TimeUnit.MILLISECONDS)
+        } catch (timeout: TimeoutException) {
+            future.cancel(true)
+            throw timeout
+        }
+        if (response.statusCode() != 200) throw IOException("HTTP ${response.statusCode()}")
+        return response.body().orEmpty()
     }
 
     private fun JsonObject.text(name: String): String? = runCatching { this[name]?.jsonPrimitive?.content }.getOrNull()

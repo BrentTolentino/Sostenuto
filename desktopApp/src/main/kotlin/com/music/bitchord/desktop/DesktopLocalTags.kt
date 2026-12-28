@@ -25,6 +25,8 @@ internal data class DesktopLocalTagSet(
     val bitsPerSample: Int? = null,
     val channels: Int? = null,
     val codec: String? = null,
+    /** Release year from the file's date/year tag, for ordering an artist's albums by release. */
+    val year: Int? = null,
 )
 
 /**
@@ -40,9 +42,10 @@ internal object DesktopLocalTags {
     }
 
     private val fields = listOf("title", "artist", "album", "track", "disc")
+    private val yearFields = listOf("date", "year", "originaldate", "original_year")
 
     /** Bumped when the cache gains fields, so old entries are read again instead of looking blank. */
-    private const val CACHE_VERSION = "v2"
+    private const val CACHE_VERSION = "v3"
 
     /**
      * Never throws: a file FFmpeg can't open has no tags. [fresh] reads the file again rather than
@@ -70,8 +73,8 @@ internal object DesktopLocalTags {
     }
 
     /**
-     * One line per field in [fields] order, then sample rate, bit depth, channels and codec.
-     * Tabs and newlines can't occur in a line. Null when the file cannot be opened.
+     * One line per field in [fields] order, then sample rate, bit depth, channels, codec and
+     * release year. Tabs and newlines can't occur in a line. Null when the file cannot be opened.
      */
     private fun read(audio: Path): List<String>? {
         av_log_set_level(AV_LOG_ERROR)
@@ -98,11 +101,19 @@ internal object DesktopLocalTags {
                 ?: audioStream?.bits_per_coded_sample()?.takeIf { it > 0 }
             val channels = audioStream?.ch_layout()?.nb_channels()?.takeIf { it > 0 }
             val codec = audioStream?.let { avcodec_get_name(it.codec_id())?.string?.trim()?.lowercase() }
+            val year = yearFields.firstNotNullOfOrNull { name ->
+                dictionaries.firstNotNullOfOrNull { dictionary ->
+                    av_dict_get(dictionary, name, null, AV_DICT_IGNORE_SUFFIX)
+                        ?.takeIf { it.key()?.string?.equals(name, ignoreCase = true) == true }
+                        ?.value()?.string?.trim()?.takeIf(String::isNotEmpty)
+                }?.let(::parseYear)
+            }
             return tagValues + listOf(
                 sampleRate?.toString().orEmpty(),
                 bits?.toString().orEmpty(),
                 channels?.toString().orEmpty(),
                 codec.orEmpty(),
+                year?.toString().orEmpty(),
             )
         } finally {
             avformat_close_input(context)
@@ -124,8 +135,14 @@ internal object DesktopLocalTags {
             bitsPerSample = positive(6),
             channels = positive(7),
             codec = at(8)?.lowercase(),
+            year = parseYear(at(9)),
         )
     }
+
+    /** The first four-digit year in a date tag ("2001", "2001-05-15") within a sane range. */
+    internal fun parseYear(text: String?): Int? = text
+        ?.let { Regex("\\d{4}").find(it)?.value?.toIntOrNull() }
+        ?.takeIf { it in 1000..2999 }
 
     private fun key(text: String): String =
         MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)

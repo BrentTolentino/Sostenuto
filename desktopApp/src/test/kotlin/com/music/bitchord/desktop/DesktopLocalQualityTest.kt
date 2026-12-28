@@ -1,6 +1,8 @@
 package com.music.bitchord.desktop
 
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.ui.components.SourceQuality
+import com.music.bitchord.ui.components.sourceQualityBadge
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -128,6 +130,25 @@ class DesktopLocalQualityTest {
             listOf("Alpha", "Beta", "Gamma"),
             sortLibraryGroups(groups, DesktopLibrarySort.TITLE_ASC).map { it.key },
         )
+    }
+
+    @Test
+    fun localSongsGetTheSameQualityBadgeAsListRowsInGridTiles() {
+        assertEquals(SourceQuality.LOSSLESS, song("CD FLAC", 44_100, 16, sourceQuality = "FLAC").sourceQualityBadge())
+        assertEquals(SourceQuality.LOSSLESS, song("ALAC", 44_100, 16, sourceQuality = "ALAC").sourceQualityBadge())
+        assertEquals(
+            SourceQuality.HI_RES_LOSSLESS,
+            song("Hi-Res FLAC", 96_000, 24, hiRes = true, sourceQuality = "FLAC").sourceQualityBadge(),
+        )
+        assertEquals(
+            SourceQuality.HI_RES_LOSSLESS,
+            song("Hi-Res WAV", 96_000, 24, hiRes = true, sourceQuality = "WAV").sourceQualityBadge(),
+        )
+        assertEquals(SourceQuality.HIGH_QUALITY, song("HQ", sourceQuality = "HIGH").sourceQualityBadge())
+        assertEquals(SourceQuality.DOLBY_ATMOS, song("Atmos", sourceQuality = "DOLBY").sourceQualityBadge())
+        assertNull(song("MP3", sourceQuality = "MP3").sourceQualityBadge())
+        assertNull(song("AAC", sourceQuality = "AAC", localFormat = "AAC").sourceQualityBadge())
+        assertNull(song("Unlabelled", localFormat = "FLAC").sourceQualityBadge())
     }
 
     @Test

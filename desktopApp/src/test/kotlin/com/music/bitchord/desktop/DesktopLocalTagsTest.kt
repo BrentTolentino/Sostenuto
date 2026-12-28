@@ -54,6 +54,24 @@ class DesktopLocalTagsTest {
         assertNull(bad.bitsPerSample)
         assertNull(bad.channels)
         assertNull(bad.codec)
+        assertNull(bad.year)
+    }
+
+    @Test
+    fun releaseYearIsReadFromTheDateOrYearField() {
+        val fullDate = DesktopLocalTags.parse(
+            listOf("Iris", "Goo Goo Dolls", "Dizzy Up the Girl", "11", "1", "44100", "16", "2", "flac", "2001-05-15"),
+        )
+        assertEquals(2001, fullDate.year)
+        assertEquals(2001, DesktopLocalTags.parse(listOf("", "", "", "", "", "", "", "", "", "2001")).year)
+        assertNull(DesktopLocalTags.parse(listOf("", "", "", "", "", "", "", "", "", "unknown")).year)
+
+        assertEquals(1997, DesktopLocalTags.parseYear("1997"))
+        assertEquals(2011, DesktopLocalTags.parseYear("2011-03-01T00:00:00Z"))
+        assertNull(DesktopLocalTags.parseYear(null))
+        assertNull(DesktopLocalTags.parseYear("99"))
+        assertNull(DesktopLocalTags.parseYear("0000"))
+        assertNull(DesktopLocalTags.parseYear("99999"))
     }
 
     @Test
