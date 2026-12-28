@@ -4,7 +4,7 @@
 # pushed, run `updpkgsums` in this directory and regenerate `.SRCINFO` with
 # `makepkg --printsrcinfo > .SRCINFO`.
 pkgname=sostenuto
-pkgver=0.2.1
+pkgver=0.2.2
 pkgrel=1
 pkgdesc="Linux desktop music player forked from Brio (YouTube Music, local Hi-Res files, lyrics, AutoMix, skins)"
 arch=('x86_64')

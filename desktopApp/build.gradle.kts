@@ -7,7 +7,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 // code and keeps a "-beta1" suffix out of the numeric installer version.
 // Sostenuto numbers its own releases from 0.1 on, apart from the upstream apps.
 val sostenutoMajorMinor = "0.2"
-val desktopVersionCode = 1
+val desktopVersionCode = 2
 val nativePackageVersion = "$sostenutoMajorMinor.$desktopVersionCode"
 
 /** What the packages, the launcher and the settings footer all say. */
