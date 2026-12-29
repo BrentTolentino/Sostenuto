@@ -1,6 +1,6 @@
 pkgbase = sostenuto
 	pkgdesc = Linux desktop music player forked from Brio (YouTube Music, local Hi-Res files, lyrics, AutoMix, skins)
-	pkgver = 0.1.0
+	pkgver = 0.2.2
 	pkgrel = 1
 	url = https://github.com/BrentTolentino/Sostenuto
 	arch = x86_64
@@ -35,10 +35,10 @@ pkgbase = sostenuto
 	depends = libxcursor
 	depends = libxinerama
 	options = !strip
-	source = sostenuto-0.1.0.tar.gz::https://github.com/BrentTolentino/Sostenuto/archive/refs/tags/v0.1.0.tar.gz
+	source = sostenuto-0.2.2.tar.gz::https://github.com/BrentTolentino/Sostenuto/archive/refs/tags/v0.2.2.tar.gz
 	source = sostenuto.desktop
 	source = sostenuto.png
-	sha256sums = fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa
+	sha256sums = 490e095925e16bbc8f2e0ad60b85fc94cd9e4ce9861a1e83940fb4af434a5060
 	sha256sums = c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e
 	sha256sums = 63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16
 

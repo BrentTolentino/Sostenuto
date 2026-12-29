@@ -42,11 +42,9 @@ source=(
   'sostenuto.desktop'
   'sostenuto.png'
 )
-sha256sums=(
-  'fd635ea34a0f5873fd748d69d212a1329ac291ec46c689c489051581c34b9afa'
-  'c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e'
-  '63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16'
-)
+sha256sums=('490e095925e16bbc8f2e0ad60b85fc94cd9e4ce9861a1e83940fb4af434a5060'
+            'c1ac35f4a5285c8119cfb610be795f9321385e8c6704e8d016811e11bd91809e'
+            '63eac2c43ad9469792071ac992e41c473ba810211c3fb4d0c365d64a8422ce16')
 
 build() {
   # GitHub's archive extracts as Sostenuto-$pkgver (repository name + tag).
